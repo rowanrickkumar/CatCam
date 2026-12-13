@@ -399,11 +399,7 @@ function camTile(pack) {
     el("div", { class: "tile-cap" },
       el("span", { class: "tile-avatar", "aria-hidden": "true", text: pack.emoji || "🐾" }),
       el("span", { class: "tile-name", text: pack.name || titleCase(pack.id) }),
-      el("span", {
-        class: "tile-tag",
-        style: "max-width:42%;overflow:hidden;text-overflow:ellipsis;",
-        text: pack.tagline || "",
-      }),
+      el("span", { class: "tile-tag", text: pack.tagline || "" }),
       el("span", { class: "count", text: String(gestureCount(pack)) }),
     ),
   );
@@ -426,11 +422,7 @@ function soonTile(entry) {
     el("div", { class: "tile-cap" },
       el("span", { class: "tile-avatar", "aria-hidden": "true", text: entry.emoji || "🐾" }),
       el("span", { class: "tile-name", text: entry.name || titleCase(entry.id) }),
-      el("span", {
-        class: "tile-tag",
-        style: "max-width:42%;overflow:hidden;text-overflow:ellipsis;",
-        text: entry.tagline || "Not in this litter yet",
-      }),
+      el("span", { class: "tile-tag", text: entry.tagline || "Not in this litter yet" }),
       el("span", { class: "count", text: "Soon" }),
     ),
   );
@@ -454,6 +446,14 @@ function soonView(entry) {
 // --- cam view ---
 
 function camView(pack) {
+  /* A cam switch replaces the whole view: drop references to nodes that just
+     left the DOM so showDemoUI/showGate create fresh ones. */
+  ui.demoStage = null;
+  ui.demoBadge = null;
+  ui.demoEmoji = null;
+  ui.demoLabel = null;
+  ui.gate = null;
+
   const accent = pack.accent || "#e0803a";
   const stage = el("div", {
     class: "stage",
@@ -806,8 +806,8 @@ function showDemoUI(pack) {
       ui.demoEmoji,
       ui.demoLabel,
       el("p", {
-        class: "status",
-        style: "margin:0;max-width:34ch;opacity:.72;",
+        class: "lede",
+        style: "margin:0;max-width:36ch;font-size:13px;line-height:1.5;color:inherit;opacity:.72;",
         text: "A canned tour of the pack. Allow the camera whenever you want to play for real.",
       }),
       el("button", {
@@ -1236,8 +1236,8 @@ function showGate({ message = "", busy = false, error = false } = {}) {
   if (!gate) {
     gate = el("div", {
       class: "cam-overlay",
-      role: "status",
-      "aria-live": "polite",
+      role: "group",
+      "aria-label": "Camera",
     });
     ui.camPane.append(gate);
     ui.gate = gate;
@@ -1260,11 +1260,11 @@ function showGate({ message = "", busy = false, error = false } = {}) {
   gate.replaceChildren(
     el("p", { class: "eyebrow", text: "Camera" }),
     busy
-      ? el("div", { class: "status" },
+      ? el("div", { class: "status", role: "status", "aria-live": "polite" },
         el("span", { class: "spinner", "aria-hidden": "true" }),
         el("span", { text: message }),
       )
-      : el("p", { text: message }),
+      : el("p", { role: "status", text: message }),
     el("div", { style: "display:flex;flex-wrap:wrap;gap:10px;justify-content:center;" },
       el("button", {
         class: "btn",
@@ -1427,7 +1427,12 @@ async function startCamera() {
     }
   } finally {
     engine.starting = false;
-    if (token === state.viewToken) syncChips();
+    if (token === state.viewToken) {
+      syncChips();
+    } else if (isCamRoute() && !state.demo && !engine.stream) {
+      /* The view changed mid-request; re-evaluate for the view that is up now. */
+      ensureCamera();
+    }
   }
 }
 
@@ -1766,4 +1771,4 @@ function boot() {
   };
 }
 
-try { boot(); } catch (err) { document.title = "BOOTERR " + (err && err.message); window.__bootErr = String(err && err.stack || err); }
+boot();

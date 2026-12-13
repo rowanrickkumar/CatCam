@@ -980,10 +980,28 @@ body[data-sidebar="closed"] .sidebar,
   animation: spin 0.9s linear infinite;
 }
 
+/* Body-copy status: E also drops this class inside gate/demo overlays, where
+   it should read as a sentence, not a machine label. */
 .status {
+  display: block;
+  max-width: 38ch;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  letter-spacing: 0.005em;
+  color: inherit;
+  text-wrap: pretty;
+}
+
+/* The live label in the camera corner is the compact pill variant. */
+.cam-pane > .status {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  max-width: calc(100% - 24px);
   padding: 5px 9px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-pill);
@@ -998,7 +1016,7 @@ body[data-sidebar="closed"] .sidebar,
   color: var(--ink-soft);
 }
 
-.status::before {
+.cam-pane > .status::before {
   content: "";
   flex: none;
   width: 6px;
@@ -1006,13 +1024,6 @@ body[data-sidebar="closed"] .sidebar,
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.cam-pane > .status {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  z-index: 5;
 }
 
 .demo-badge {
@@ -1292,6 +1303,25 @@ body[data-sidebar="closed"] .sidebar,
 }
 
 .panel-tab:hover { background: var(--wash); color: var(--ink); }
+
+/* E floats the panel toggle over the stage as .icon-btn.panel-tab; give it a
+   paper chip so it stays visible on both video and memes. */
+.panel-tab.icon-btn {
+  border-color: var(--hairline);
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-1);
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.panel-tab.icon-btn:hover {
+  background: var(--paper);
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
 
 .panel-tab[aria-selected="true"],
 .panel-tab.is-active {
@@ -1600,7 +1630,7 @@ body[data-sidebar="closed"] .sidebar,
   .btn:active,
   .icon-btn:active { transform: none; }
 
-  .meme-sticker { transform: rotate(-8deg); animation: none; }
+  .meme-sticker { transform: none; animation: none; }
 
   :is(.meme-pane, .stage, .meme-media)[data-fx] .meme-media,
   .meme-media[data-fx] { transform: none; animation: none; }
