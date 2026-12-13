@@ -1,29 +1,24 @@
-/* Meme Cam — application shell.
-   Router, camera engine, debounce and UI. Owns no content: everything visual
-   comes from the active pack. Imports are fixed by SPEC. */
-
+// Gesture Meme Cam: routing, camera, the per-frame detection loop, the
+// meme-switching debounce, and all the UI. Detection logic lives in
+// packs/*.js; MediaPipe loading in mp.js.
 import { CAMS, COMING_SOON } from "./packs/registry.js";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
+import { startTestSource } from "./testsource.js";
 
-// --- constants ---
+const $ = (sel, root = document) => root.querySelector(sel);
+const view = $("#view");
+const nav = $("#nav");
+const crumbs = $("#crumbs");
+const root = document.documentElement;
 
-const K = {
-  lastCam: "mc.lastCam",
-  panel: "mc.panel",
-  demo: "mc.demo",
-  debug: "mc.debug",
-  faceDots: "mc.faceDots",
-  handColor: "mc.handColor",
-  camAllowed: "mc.camAllowed",
-  theme: "mc.theme",
+// Credits shown at the bottom of the home page. Leave a value "" to hide that link.
+const CREDITS = {
+  instagram: "catherinee.md",
+  email: "",
+  coffee: "https://www.buymeacoffee.com/catherinee.md",
 };
 
-const DEFAULT_HAND = "#8ef0c9";
-const HAND_PRESETS = ["#8ef0c9", "#ffd166", "#ff8fab", "#9cc4ff", "#f4f1ea"];
-
-/* MediaPipe's 21-point hand topology. Kept local so the shell does not depend
-   on an extra export from mp.js. */
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
@@ -33,1742 +28,823 @@ const HAND_CONNECTIONS = [
   [0, 17],
 ];
 
-/* A sparse subset of the 468-point face mesh: enough dots to read as a face
-   without turning the video into a point cloud. */
-const FACE_DOT_INDICES = [
-  10, 152, 168, 6, 197, 195, 5, 4, 1, 2, 98, 327,
-  33, 133, 159, 145, 362, 263, 386, 374,
-  70, 63, 105, 66, 107, 300, 293, 334, 296, 336,
-  468, 473, 475, 61, 291, 13, 14, 78, 308, 82, 312, 87, 317, 178, 402,
-  55, 285, 65, 295, 52, 282, 53, 283, 46, 276, 160, 144, 158, 153,
-  387, 373, 385, 380,
-];
-
-// --- tiny helpers ---
-
-const $ = (sel, root = document) => root.querySelector(sel);
-
-function el(tag, props, ...children) {
-  const node = document.createElement(tag);
-  if (props && typeof props === "object" && !(props instanceof Node)) {
-    for (const [key, value] of Object.entries(props)) {
-      if (value === null || value === undefined || value === false) continue;
-      if (key === "class") node.className = value;
-      else if (key === "text") node.textContent = String(value);
-      else if (key === "style") node.style.cssText = value;
-      else if (key === "dataset") {
-        for (const [dk, dv] of Object.entries(value)) node.dataset[dk] = String(dv);
-      } else if (key === "on" && typeof value === "object") {
-        for (const [ev, fn] of Object.entries(value)) node.addEventListener(ev, fn);
-      } else if (key.startsWith("on") && typeof value === "function") {
-        node.addEventListener(key.slice(2).toLowerCase(), value);
-      } else {
-        node.setAttribute(key, value === true ? "" : String(value));
-      }
+// ---------------------------------------------------------------- storage
+const store = {
+  get(k, d = null) {
+    try {
+      const v = localStorage.getItem(`mch.${k}`);
+      return v === null ? d : v;
+    } catch {
+      return d;
     }
-  } else if (props) {
-    children.unshift(props);
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(`mch.${k}`, v);
+    } catch {}
+  },
+};
+
+// ---------------------------------------------------------------- helpers
+export function assetUrl(cam, file) {
+  return `assets/${encodeURIComponent(cam)}/${encodeURIComponent(file)}`;
+}
+
+const isVideo = (file) => /\.mp4$/i.test(file);
+const thumbFile = (file) => (isVideo(file) ? file.replace(/\.mp4$/i, ".poster.jpg") : file);
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
   }
-  for (const child of children.flat(4)) {
-    if (child === null || child === undefined || child === false) continue;
-    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
+  for (const c of children.flat()) if (c !== null && c !== undefined) node.append(c);
   return node;
 }
 
-const store = {
-  get(key, fallback = null) {
-    try {
-      const value = localStorage.getItem(key);
-      return value === null ? fallback : value;
-    } catch {
-      return fallback;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, String(value));
-    } catch {
-      /* private mode: persistence is a nicety, not a requirement */
-    }
-  },
-};
-
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-
-const titleCase = (s) =>
-  String(s || "").replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-
-/* Creator art shipped as .svg while a pack still points at .png: retry once
-   before showing the fallback card, so a naming drift does not blank the app. */
-function retrySvg(image) {
-  const src = image.getAttribute("src") || "";
-  if (!/\.png$/i.test(src) || image.dataset.retried) return false;
-  image.dataset.retried = "1";
-  image.src = src.replace(/\.png$/i, ".svg");
-  return true;
+function svg(markup, cls = "") {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg viewBox="0 0 20 20" class="${cls}" aria-hidden="true">${markup}</svg>`;
+  return t.content.firstChild;
 }
 
-/* Keeps every asset URL relative; the site is served from a subpath. */
-function memePath(pack, file) {
-  if (!file) return "";
-  const clean = String(file).replace(/^\/+/, "");
-  if (clean.startsWith("assets/") || /^(blob:|data:)/.test(clean)) return clean;
-  return `assets/${pack.id}/${clean}`;
+function toast(text) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 1600);
 }
 
-function gestureFiles(pack, gesture) {
-  const files = pack.memes && pack.memes[gesture];
-  return Array.isArray(files) ? files : [];
+const pad = (n) => String(n).padStart(2, "0");
+
+// ---------------------------------------------------------------- chrome
+function buildNav() {
+  const groups = [
+    { label: "Cams", items: CAMS.map((c) => ({ id: c.id, name: c.name, count: Object.keys(c.memes).length })) },
+    { label: "Coming soon", items: COMING_SOON.map((c) => ({ id: c.id, name: c.name, count: "soon", soon: true })) },
+  ];
+  nav.replaceChildren(
+    ...groups.map((g) =>
+      el(
+        "div",
+        { class: "nav-group" },
+        el("div", { class: "nav-label", text: g.label }),
+        ...g.items.map((it) =>
+          el(
+            it.soon ? "div" : "a",
+            it.soon
+              ? { class: "nav-item soon", "data-id": it.id, "aria-disabled": "true" }
+              : { class: "nav-item", href: `#/${it.id}`, "data-id": it.id },
+            el("span", { text: it.name }),
+            it.soon ? null : el("span", { class: "count", text: String(it.count) })
+          )
+        )
+      )
+    )
+  );
 }
 
-function gestureCount(pack) {
-  return Object.keys(pack.memes || {}).length || Object.keys(pack.guide || {}).length;
-}
-
-function coverFile(pack) {
-  const pref = gestureFiles(pack, pack.defaultGesture)[0];
-  if (pref) return pref;
-  for (const files of Object.values(pack.memes || {})) {
-    if (Array.isArray(files) && files[0]) return files[0];
+function setActive(id, trail) {
+  for (const a of nav.querySelectorAll(".nav-item")) {
+    if (a.dataset.id === id) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
   }
-  return "";
+  crumbs.replaceChildren(
+    ...trail.map(([label, href]) => el("li", {}, href ? el("a", { href, text: label }) : label))
+  );
+  document.title = trail.length > 1 ? `${trail[trail.length - 1][0]} · Gesture Meme Cam` : "Gesture Meme Cam";
 }
 
-function guideEntries(pack) {
-  return Object.entries(pack.guide || {}).map(([key, entry]) => {
-    const label = Array.isArray(entry) ? entry[0] : String(entry || key);
-    const how = Array.isArray(entry) ? entry[1] : "";
-    return { key, label: label || key, how: how || "" };
-  });
+function isNarrow() {
+  return matchMedia("(max-width: 860px)").matches;
 }
 
-// --- registry normalisation (tolerant of array or keyed object) ---
-
-const CAMS_LIST = (Array.isArray(CAMS) ? CAMS : Object.values(CAMS || {})).filter(
-  (p) => p && typeof p === "object" && p.id && p.memes,
-);
-const CAM_BY_ID = new Map(CAMS_LIST.map((p) => [p.id, p]));
-
-const SOON_LIST = (Array.isArray(COMING_SOON) ? COMING_SOON : Object.values(COMING_SOON || {}))
-  .map((entry) => {
-    if (typeof entry === "string") return { id: entry, name: titleCase(entry) };
-    return entry && entry.id ? entry : null;
-  })
-  .filter(Boolean);
-const SOON_BY_ID = new Map(SOON_LIST.map((p) => [p.id, p]));
-
-// --- app state ---
-
-const params = new URLSearchParams(location.search);
-
-const state = {
-  route: "home",
-  pack: null,
-  gesture: null,
-  raw: null,
-  demo: params.get("demo") === "1" || store.get(K.demo) === "1",
-  debug: store.get(K.debug) === "1",
-  faceDots: store.get(K.faceDots) !== "0",
-  handColor: store.get(K.handColor) || DEFAULT_HAND,
-  panelOpen: false,
-  sidebarOpen: false,
-  viewToken: 0,
-};
-
-if (params.get("demo") === "1") store.set(K.demo, "1");
-
-state.panelOpen = store.get(K.panel) === "1";
-
-/* DOM nodes that belong to the current cam view; reset on every render. */
-const ui = {
-  camPane: null,
-  canvas: null,
-  memePane: null,
-  sticker: null,
-  hud: null,
-  panel: null,
-  guide: null,
-  panelTab: null,
-  demoStage: null,
-  demoBadge: null,
-  demoEmoji: null,
-  demoLabel: null,
-  gate: null,
-};
-
-const engine = {
-  video: null,
-  canvas: null,
-  ctx: null,
-  flowCanvas: null,
-  flowCtx: null,
-  flowPrev: null,
-  flowBuffers: null,
-  flowFlip: 0,
-  handTask: null,
-  faceTask: null,
-  poseTask: null,
-  detector: null,
-  stream: null,
-  raf: 0,
-  running: false,
-  starting: false,
-  lastTs: 0,
-  frameTs: 0,
-  lastVideoTime: -1,
-  fps: 0,
-};
-
-// --- toast / theme / share / sidebar ---
-
-let toastTimer = 0;
-
-function toast(message) {
-  const node = $("#toast");
-  if (!node) return;
-  node.setAttribute("aria-live", "polite");
-  node.setAttribute("role", "status");
-  node.textContent = message;
-  node.classList.add("show");
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => node.classList.remove("show"), 2800);
+function closeMobileSidebar() {
+  delete root.dataset.sidebarMobile;
+  $("#scrim").hidden = true;
 }
 
-function currentTheme() {
-  const attr = document.documentElement.dataset.theme;
-  if (attr === "dark" || attr === "light") return attr;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
+// on cam pages the sidebar floats over the stage instead of taking width
+const sidebarFloats = () => isNarrow() || root.dataset.view === "cam" || root.dataset.view === "home";
 
-function syncThemeButton() {
-  const btn = $("#themeBtn");
-  if (!btn) return;
-  const next = currentTheme() === "dark" ? "light" : "dark";
-  btn.setAttribute("aria-label", `Switch to ${next} theme`);
-  btn.setAttribute("title", `Switch to ${next} theme`);
-}
+$("#sidebarToggle").addEventListener("click", () => {
+  if (sidebarFloats()) {
+    const open = root.dataset.sidebarMobile === "open";
+    if (open) closeMobileSidebar();
+    else {
+      root.dataset.sidebarMobile = "open";
+      $("#scrim").hidden = false;
+    }
+    return;
+  }
+  const closed = root.dataset.sidebar === "closed";
+  if (closed) delete root.dataset.sidebar;
+  else root.dataset.sidebar = "closed";
+  store.set("sidebar", closed ? "open" : "closed");
+});
+$("#scrim").addEventListener("click", closeMobileSidebar);
+nav.addEventListener("click", (e) => {
+  if (e.target.closest("a") && sidebarFloats()) closeMobileSidebar();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  closeMobileSidebar();
+  if (root.dataset.panel === "open") $(".panel-tab")?.click();
+});
 
-function toggleTheme() {
-  const next = currentTheme() === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  store.set(K.theme, next);
-  syncThemeButton();
-}
+$("#themeBtn").addEventListener("click", () => {
+  const dark = root.dataset.theme === "dark";
+  root.dataset.theme = dark ? "light" : "dark";
+  store.set("theme", root.dataset.theme);
+});
 
-async function share() {
-  const url = location.href;
+$("#shareBtn").addEventListener("click", async () => {
   try {
-    if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(location.href);
     toast("Link copied");
   } catch {
-    toast(url);
+    toast(location.href);
   }
-}
-
-function syncSidebar() {
-  const scrim = $("#scrim");
-  const toggle = $("#sidebarToggle");
-  const open = state.sidebarOpen;
-  const narrow = window.innerWidth <= 900;
-  /* index.html and style.css drive the drawer from <html data-sidebar>. */
-  document.documentElement.dataset.sidebar = open ? "open" : "closed";
-  if (scrim) {
-    scrim.classList.toggle("show", open && narrow);
-    scrim.dataset.open = String(open && narrow);
-    scrim.setAttribute("aria-hidden", String(!(open && narrow)));
-  }
-  if (toggle) toggle.setAttribute("aria-expanded", String(open));
-}
-
-function setSidebar(open, { focusToggle = false, persist = true } = {}) {
-  state.sidebarOpen = !!open;
-  if (persist) store.set("mc.sidebar", open ? "open" : "closed");
-  syncSidebar();
-  if (!open && focusToggle) $("#sidebarToggle")?.focus();
-}
-
-// --- chrome: nav, breadcrumbs, title ---
-
-function buildNav() {
-  const nav = $("#nav");
-  if (!nav) return;
-  nav.replaceChildren();
-
-  const group = el("div", { class: "nav-group" },
-    el("div", { class: "nav-label", text: "Characters" }),
-    el("a", { class: "nav-item", href: "#/home", dataset: { id: "home" } },
-      el("span", { class: "nav-emoji", "aria-hidden": "true", text: "◆" }),
-      el("span", { class: "nav-title", text: "Home" }),
-    ),
-    ...CAMS_LIST.map((pack) =>
-      el("a", { class: "nav-item", href: `#/${pack.id}`, dataset: { id: pack.id } },
-        el("span", { class: "nav-emoji", "aria-hidden": "true", text: pack.emoji || "•" }),
-        el("span", { class: "nav-title", text: pack.name || titleCase(pack.id) }),
-        el("span", { class: "count", text: String(gestureCount(pack)) }),
-      ),
-    ),
-  );
-  nav.append(group);
-}
-
-function syncNav() {
-  const nav = $("#nav");
-  if (!nav) return;
-  for (const item of nav.querySelectorAll(".nav-item")) {
-    if (item.dataset.id === state.route) item.setAttribute("aria-current", "page");
-    else item.removeAttribute("aria-current");
-  }
-}
-
-function renderCrumbs(parts) {
-  const crumbs = $("#crumbs");
-  if (!crumbs) return;
-  const nodes = [];
-  parts.forEach((part, index) => {
-    if (index) nodes.push(document.createTextNode(" / "));
-    nodes.push(
-      part.href
-        ? el("a", { href: part.href, text: part.label })
-        : el("span", { "aria-current": "page", text: part.label }),
-    );
-  });
-  crumbs.replaceChildren(...nodes);
-}
-
-function setTitle(text) {
-  document.title = text;
-}
-
-// --- home view ---
-
-function homeView() {
-  const tiles = el("div", { class: "tiles" });
-  for (const pack of CAMS_LIST) tiles.append(camTile(pack));
-  for (const entry of SOON_LIST) tiles.append(soonTile(entry));
-
-  return el("div", { class: "home" },
-    el("header", { class: "home-hero" },
-      el("p", { class: "eyebrow", text: "Gesture camera" }),
-      el("h1", { class: "home-title", text: "Meme Cam" }),
-      el("p", {
-        class: "home-sub",
-        text: "Make a face, hold a pose, and your pet reacts. Everything happens in this tab.",
-      }),
-    ),
-    tiles,
-    el("p", {
-      class: "credits-float",
-      text: "No uploads · no accounts · camera stays local",
-    }),
-  );
-}
-
-function camTile(pack) {
-  const accent = pack.accent || "#e0803a";
-  const cover = coverFile(pack);
-  const img = el("img", {
-    class: "tile-img",
-    src: memePath(pack, cover),
-    alt: "",
-    loading: "lazy",
-    decoding: "async",
-    draggable: "false",
-  });
-  img.addEventListener("error", () => {
-    if (!img.isConnected) return;
-    if (retrySvg(img)) return;
-    img.replaceWith(
-      el("div", {
-        class: "tile-img",
-        "aria-hidden": "true",
-        style: `display:grid;place-items:center;font-size:64px;background:linear-gradient(155deg,${accent}55,${accent});`,
-        text: pack.emoji || "🐾",
-      }),
-    );
-  });
-
-  return el("a", {
-    class: "tile",
-    href: `#/${pack.id}`,
-    style: `--accent:${accent}`,
-    "aria-label": `${pack.name}: ${gestureCount(pack)} gestures`,
-  },
-    img,
-    el("div", { class: "tile-cap" },
-      el("span", { class: "tile-avatar", "aria-hidden": "true", text: pack.emoji || "🐾" }),
-      el("span", { class: "tile-name", text: pack.name || titleCase(pack.id) }),
-      el("span", { class: "tile-tag", text: pack.tagline || "" }),
-      el("span", { class: "count", text: String(gestureCount(pack)) }),
-    ),
-  );
-}
-
-function soonTile(entry) {
-  const accent = entry.accent || "#8c8378";
-  return el("a", {
-    class: "tile tile-soon",
-    href: `#/${entry.id}`,
-    style: `--accent:${accent}`,
-    "aria-label": `${entry.name || titleCase(entry.id)} — coming soon`,
-  },
-    el("div", {
-      class: "tile-img",
-      "aria-hidden": "true",
-      style: `display:grid;place-items:center;font-size:64px;background:linear-gradient(155deg,${accent}33,${accent}88);`,
-      text: entry.emoji || "🐾",
-    }),
-    el("div", { class: "tile-cap" },
-      el("span", { class: "tile-avatar", "aria-hidden": "true", text: entry.emoji || "🐾" }),
-      el("span", { class: "tile-name", text: entry.name || titleCase(entry.id) }),
-      el("span", { class: "tile-tag", text: entry.tagline || "Not in this litter yet" }),
-      el("span", { class: "count", text: "Soon" }),
-    ),
-  );
-}
-
-function soonView(entry) {
-  return el("div", { class: "home" },
-    el("header", { class: "home-hero" },
-      el("p", { class: "eyebrow", text: "Coming soon" }),
-      el("h1", { class: "home-title", text: entry.name || titleCase(entry.id) }),
-      el("p", {
-        class: "home-sub",
-        text: entry.tagline || "This pet is still in hair and makeup.",
-      }),
-      el("p", { class: "lede", text: "Not in this litter yet — check the other cameras." }),
-      el("p", {}, el("a", { class: "btn", href: "#/home", text: "Back to the cams" })),
-    ),
-  );
-}
-
-// --- cam view ---
-
-function camView(pack) {
-  /* A cam switch replaces the whole view: drop references to nodes that just
-     left the DOM so showDemoUI/showGate create fresh ones. */
-  ui.demoStage = null;
-  ui.demoBadge = null;
-  ui.demoEmoji = null;
-  ui.demoLabel = null;
-  ui.gate = null;
-
-  const accent = pack.accent || "#e0803a";
-  const stage = el("div", {
-    class: "stage",
-    style: `--accent:${accent};--hand-line:${state.handColor};--hand-joint:${state.handColor}`,
-  });
-
-  const camPane = el("section", {
-    class: "pane cam-pane",
-    "aria-label": `${pack.name} camera`,
-  });
-  if (getComputedStyle(camPane).position === "static") camPane.style.position = "relative";
-
-  const canvas = el("canvas", {
-    class: "cam-view",
-    width: "640",
-    height: "480",
-    "aria-label": "Mirrored camera feed with hand tracking",
-    style: "position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;background:#0b0a09",
-  });
-  camPane.append(canvas);
-
-  const memePane = el("section", {
-    class: "pane meme-pane loading",
-    "aria-label": `${pack.name} reaction`,
-    dataset: { fx: "none" },
-  });
-  const sticker = el("div", { class: "meme-sticker", "aria-hidden": "true" });
-  memePane.append(sticker);
-
-  const hud = el("pre", {
-    class: "hud",
-    "aria-live": "off",
-    hidden: !state.debug,
-  });
-  hud.textContent = "waiting for camera";
-  camPane.append(hud);
-
-  stage.append(camPane, memePane);
-
-  const panelTab = el("button", {
-    class: "icon-btn panel-tab",
-    type: "button",
-    "aria-label": "Show character panel",
-    "aria-controls": "pack-panel",
-    "aria-expanded": "false",
-    text: "☰",
-    /* .panel-tab has no positioning of its own; float it over the stage so it
-       does not become a third flex child. */
-    style: "position:absolute;top:14px;right:14px;z-index:4;",
-  });
-  stage.append(panelTab);
-  const panel = buildPanel(pack);
-  stage.append(panel);
-
-  ui.camPane = camPane;
-  ui.canvas = canvas;
-  ui.memePane = memePane;
-  ui.sticker = sticker;
-  ui.hud = hud;
-  ui.panel = panel;
-  ui.panelTab = panelTab;
-  ui.guide = panel.querySelector(".guide-list");
-
-  panelTab.addEventListener("click", () => setPanel(!state.panelOpen, { focusTab: false }));
-  setPanel(state.panelOpen, { persist: false });
-
-  const node = el("div", { class: "cam-view-wrap" },
-    stage,
-    el("p", {
-      class: "credits-float",
-      text: "Tracking runs locally · nothing is uploaded",
-    }),
-  );
-
-  return { node, canvas };
-}
-
-function buildPanel(pack) {
-  const accent = pack.accent || "#e0803a";
-  const count = gestureCount(pack);
-
-  const chips = el("div", { class: "chips" },
-    chip("Demo", state.demo, "demo", () => setDemo(!state.demo)),
-    chip("Debug", state.debug, "debug", () => setDebug(!state.debug)),
-    chip("Face dots", state.faceDots, "face", () => setFaceDots(!state.faceDots)),
-  );
-
-  const swatches = el("div", { class: "swatches" });
-  for (const color of HAND_PRESETS) {
-    swatches.append(
-      el("button", {
-        class: "swatch",
-        type: "button",
-        style: `background:${color};`,
-        "aria-label": `Hand colour ${color}`,
-        "aria-pressed": String(color.toLowerCase() === state.handColor.toLowerCase()),
-        onclick: () => setHandColor(color),
-      }),
-    );
-  }
-  swatches.append(
-    el("input", {
-      type: "color",
-      class: "swatch-custom",
-      value: state.handColor,
-      "aria-label": "Custom hand colour",
-      style: "width:26px;height:26px;padding:0;border:1px solid rgba(128,128,128,.45);border-radius:50%;background:transparent;cursor:pointer;",
-      oninput: (event) => setHandColor(event.target.value),
-    }),
-  );
-
-  const guide = el("div", { class: "guide-list" });
-  for (const entry of guideEntries(pack)) {
-    const files = gestureFiles(pack, entry.key);
-    const thumb = el("img", {
-      class: "guide-thumb",
-      src: memePath(pack, files[0] || ""),
-      alt: "",
-      loading: "lazy",
-      decoding: "async",
-      draggable: "false",
-    });
-    thumb.addEventListener("error", () => {
-      if (!thumb.isConnected) return;
-      if (retrySvg(thumb)) return;
-      thumb.replaceWith(
-        el("span", {
-          class: "guide-thumb",
-          "aria-hidden": "true",
-          style: `display:grid;place-items:center;background:${accent}33;font-size:18px;`,
-          text: pack.emoji || "🐾",
-        }),
-      );
-    });
-
-    const item = el("button", {
-      class: "guide-item",
-      type: "button",
-      dataset: { key: entry.key },
-      title: entry.how,
-    },
-      thumb,
-      el("span", { class: "guide-copy" },
-        el("span", { class: "guide-name", text: entry.label }),
-        el("span", { class: "guide-how", text: entry.how }),
-      ),
-    );
-    item.addEventListener("click", () => forceGesture(entry.key));
-    guide.append(item);
-  }
-
-  return el("aside", {
-    class: "panel",
-    id: "pack-panel",
-    "aria-label": `${pack.name} panel`,
-    dataset: { open: "false" },
-    inert: "",
-  },
-    el("div", { class: "panel-head" },
-      el("div", { style: "flex:1;min-width:0;" },
-        el("p", { class: "eyebrow", text: "Character" }),
-        el("h2", { class: "title", text: pack.name || titleCase(pack.id) }),
-        el("p", { class: "lede", text: pack.tagline || "" }),
-      ),
-      el("button", {
-        class: "panel-close icon-btn",
-        type: "button",
-        "aria-label": "Close character panel",
-        text: "✕",
-        onclick: () => setPanel(false, { focusTab: true }),
-      }),
-    ),
-    el("div", { class: "panel-controls" },
-      el("div", {},
-        el("span", { class: "panel-label", text: "View" }),
-        chips,
-      ),
-      el("div", {},
-        el("span", { class: "panel-label", text: "Hand skeleton" }),
-        swatches,
-      ),
-    ),
-    el("p", {
-      class: "guide-note",
-      text: `${count} gestures · press 1–9 to force one`,
-    }),
-    guide,
-  );
-}
-
-function chip(label, pressed, kind, onToggle) {
-  const node = el("button", {
-    class: "chip",
-    type: "button",
-    "aria-pressed": String(!!pressed),
-    dataset: { chip: kind },
-    text: label,
-  });
-  node.addEventListener("click", onToggle);
-  return node;
-}
-
-function syncChips() {
-  const values = { demo: state.demo, debug: state.debug, face: state.faceDots };
-  for (const node of document.querySelectorAll(".panel .chip[data-chip]")) {
-    node.setAttribute("aria-pressed", String(!!values[node.dataset.chip]));
-  }
-  if (ui.hud) ui.hud.hidden = !state.debug;
-  if (ui.demoBadge) ui.demoBadge.hidden = !state.demo;
-}
-
-function setPanel(open, { persist = true, focusTab = false } = {}) {
-  state.panelOpen = !!open;
-  if (persist) store.set(K.panel, open ? "1" : "0");
-  const panel = ui.panel;
-  if (panel) {
-    panel.classList.toggle("open", !!open);
-    panel.dataset.open = open ? "true" : "false";
-    if (open) panel.removeAttribute("inert");
-    else panel.setAttribute("inert", "");
-  }
-  if (ui.panelTab) ui.panelTab.setAttribute("aria-expanded", String(!!open));
-  if (!open && focusTab && panel?.contains(document.activeElement)) ui.panelTab?.focus();
-}
-
-// --- meme pane ---
-
-function preloadPack(pack) {
-  for (const files of Object.values(pack.memes || {})) {
-    if (!Array.isArray(files)) continue;
-    for (const file of files) {
-      const img = new Image();
-      img.decoding = "async";
-      img.src = memePath(pack, file);
-    }
-  }
-}
-
-function memeLabel(pack, gesture) {
-  const entry = pack.guide?.[gesture];
-  if (Array.isArray(entry) && entry[0]) return entry[0];
-  return gesture;
-}
-
-function fallbackMedia(pack, gesture, label) {
-  const accent = pack.accent || "#e0803a";
-  return el("div", {
-    class: "meme-media meme-fallback",
-    role: "img",
-    "aria-label": `${label} meme (image unavailable)`,
-    dataset: { gesture },
-    style: `display:grid;place-items:center;align-content:center;gap:14px;text-align:center;padding:24px;color:#fff;background:linear-gradient(150deg,${accent},${accent}aa 55%,#16130f);`,
-  },
-    el("span", { "aria-hidden": "true", style: "font-size:86px;line-height:1;", text: pack.stickers?.[gesture] || pack.emoji || "🐾" }),
-    el("span", { style: "font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.9;", text: label }),
-  );
-}
-
-function renderMeme(gesture, { force = false } = {}) {
-  const pack = state.pack;
-  if (!pack || !ui.memePane || !gesture) return;
-  if (!force && ui.memePane.dataset.gesture === gesture) return;
-
-  const pane = ui.memePane;
-  const label = memeLabel(pack, gesture);
-  const files = gestureFiles(pack, gesture);
-  const file = files.length ? files[Math.floor(Math.random() * files.length)] : "";
-  const fx = pack.fx?.[gesture] || "none";
-
-  pane.dataset.fx = fx;
-  pane.dataset.gesture = gesture;
-  pane.classList.add("loading");
-
-  for (const old of pane.querySelectorAll(".meme-media")) old.remove();
-
-  let media;
-  if (file) {
-    media = el("img", {
-      class: "meme-media swap",
-      src: memePath(pack, file),
-      alt: `${label} meme`,
-      draggable: "false",
-      decoding: "async",
-    });
-    media.addEventListener("load", () => {
-      if (media.isConnected && pane.querySelector(".meme-media") === media) {
-        pane.classList.remove("loading");
-      }
-    });
-    media.addEventListener("error", () => {
-      if (!media.isConnected) return;
-      if (retrySvg(media)) return;
-      const card = fallbackMedia(pack, gesture, label);
-      if (pane.querySelector(".meme-media") === media) pane.classList.remove("loading");
-      media.replaceWith(card);
-    });
-  } else {
-    media = fallbackMedia(pack, gesture, label);
-    pane.classList.remove("loading");
-  }
-
-  pane.insertBefore(media, ui.sticker);
-  if (media.tagName === "IMG" && media.complete && media.naturalWidth > 0) {
-    pane.classList.remove("loading");
-  }
-  if (ui.sticker) ui.sticker.textContent = pack.stickers?.[gesture] || "";
-  syncGuide(gesture);
-  updateHud();
-}
-
-function syncGuide(gesture) {
-  if (!ui.guide) return;
-  for (const item of ui.guide.querySelectorAll(".guide-item")) {
-    const active = item.dataset.key === gesture;
-    item.classList.toggle("active", active);
-    if (active) item.setAttribute("aria-current", "true");
-    else item.removeAttribute("aria-current");
-  }
-}
-
-// --- demo mode ---
-
-let demoTimer = 0;
-let demoIndex = 0;
-
-function showDemoUI(pack) {
-  if (!ui.camPane) return;
-  setCanvasVisible(false);
-  if (ui.gate) {
-    ui.gate.remove();
-    ui.gate = null;
-  }
-  if (!ui.demoStage) {
-    ui.demoEmoji = el("div", {
-      class: "demo-emoji",
-      "aria-hidden": "true",
-      style: "font-size:clamp(72px,16vw,132px);line-height:1;filter:drop-shadow(0 14px 28px rgba(0,0,0,.28));",
-      text: pack.emoji || "🐾",
-    });
-    ui.demoLabel = el("p", {
-      class: "lede",
-      style: "margin:0;font-size:clamp(16px,2.4vw,22px);color:inherit;",
-      text: "warming up",
-    });
-    ui.demoStage = el("div", {
-      class: "demo-stage",
-      style: `position:absolute;inset:0;z-index:2;display:grid;place-items:center;align-content:center;gap:14px;padding:28px;text-align:center;color:#f7f4ed;background:radial-gradient(120% 90% at 50% 0%,${pack.accent || "#e0803a"}cc,rgba(18,16,14,.96) 62%);`,
-    },
-      el("p", { class: "eyebrow", style: "margin:0;color:inherit;opacity:.75;", text: "Demo · camera off" }),
-      ui.demoEmoji,
-      ui.demoLabel,
-      el("p", {
-        class: "lede",
-        style: "margin:0;max-width:36ch;font-size:13px;line-height:1.5;color:inherit;opacity:.72;",
-        text: "A canned tour of the pack. Allow the camera whenever you want to play for real.",
-      }),
-      el("button", {
-        class: "btn",
-        type: "button",
-        text: "Use camera",
-        onclick: () => setDemo(false),
-      }),
-    );
-    ui.camPane.append(ui.demoStage);
-  }
-  if (!ui.demoBadge) {
-    ui.demoBadge = el("div", { class: "demo-badge", text: "Demo" });
-    ui.camPane.append(ui.demoBadge);
-  }
-  updateDemoUI(state.gesture);
-}
-
-function hideDemoUI() {
-  if (ui.demoStage) ui.demoStage.remove();
-  if (ui.demoBadge) ui.demoBadge.remove();
-  ui.demoStage = null;
-  ui.demoBadge = null;
-  ui.demoEmoji = null;
-  ui.demoLabel = null;
-  setCanvasVisible(true);
-}
-
-function updateDemoUI(gesture) {
-  if (!ui.demoStage) return;
-  const pack = state.pack;
-  if (!pack) return;
-  if (ui.demoEmoji) {
-    ui.demoEmoji.textContent = pack.stickers?.[gesture] || pack.emoji || "🐾";
-  }
-  if (ui.demoLabel) {
-    ui.demoLabel.textContent = gesture ? memeLabel(pack, gesture) : "warming up";
-  }
-}
-
-function stopDemoCycle() {
-  if (demoTimer) window.clearInterval(demoTimer);
-  demoTimer = 0;
-}
-
-function startDemoCycle() {
-  stopDemoCycle();
-  const pack = state.pack;
-  if (!pack) return;
-  const keys = Object.keys(pack.guide || {});
-  if (!keys.length) {
-    showGesture(pack.defaultGesture, { force: true });
-    return;
-  }
-  const found = keys.indexOf(state.gesture || pack.defaultGesture);
-  demoIndex = found >= 0 ? found : 0;
-  showGesture(keys[demoIndex], { force: true });
-  demoTimer = window.setInterval(() => {
-    if (!state.demo || !state.pack || !ui.demoStage) {
-      stopDemoCycle();
-      return;
-    }
-    const live = Object.keys(state.pack.guide || {});
-    if (!live.length) return;
-    demoIndex = (demoIndex + 1) % live.length;
-    showGesture(live[demoIndex], { force: true });
-  }, 2800);
-}
-
-function setDemo(on) {
-  const enable = !!on;
-  if (enable) {
-    state.demo = true;
-    store.set(K.demo, "1");
-    stopCamera();
-    if (isCamRoute() && state.pack) {
-      showDemoUI(state.pack);
-      startDemoCycle();
-    }
-  } else {
-    state.demo = false;
-    store.set(K.demo, "0");
-    stopDemoCycle();
-    hideDemoUI();
-    if (isCamRoute()) ensureCamera();
-  }
-  syncChips();
-}
-
-// --- gesture / options ---
-
-function setDebug(on) {
-  state.debug = !!on;
-  store.set(K.debug, on ? "1" : "0");
-  syncChips();
-  updateHud();
-}
-
-function setFaceDots(on) {
-  state.faceDots = !!on;
-  store.set(K.faceDots, on ? "1" : "0");
-  syncChips();
-}
-
-function setHandColor(color) {
-  if (!/^#[0-9a-f]{3,8}$/i.test(color || "")) return;
-  state.handColor = color;
-  store.set(K.handColor, color);
-  const stage = $(".stage");
-  if (stage) {
-    stage.style.setProperty("--hand-line", color);
-    stage.style.setProperty("--hand-joint", color);
-  }
-  for (const node of document.querySelectorAll(".panel .swatches .swatch")) {
-    const label = (node.getAttribute("aria-label") || "").toLowerCase();
-    node.setAttribute("aria-pressed", String(label.endsWith(color.toLowerCase())));
-  }
-  const custom = $(".panel .swatch-custom");
-  if (custom && custom.value !== color) custom.value = color;
-}
-
-function showGesture(gesture, { force = false } = {}) {
-  if (!gesture) return;
-  if (!force && gesture === state.gesture) return;
-  state.gesture = gesture;
-  deb.current = gesture;
-  renderMeme(gesture, { force });
-  updateDemoUI(gesture);
-  updateHud();
-}
-
-function forceGesture(key) {
-  const pack = state.pack;
-  if (!pack || !(key in (pack.guide || {}))) return;
-  deb.pending = null;
-  deb.streak = 0;
-  deb.defaultSince = 0;
-  deb.window.length = 0;
-  showGesture(key, { force: true });
-}
-
-// --- debounce ---
-
-const deb = {
-  mode: "streak",
-  stableFrames: 5,
-  fallbackMs: 600,
-  voteSize: 9,
-  majority: 5,
-  current: null,
-  pending: null,
-  streak: 0,
-  defaultSince: 0,
-  window: [],
+});
+
+// ---------------------------------------------------------------- camera + engine
+// One stream and one set of landmarkers for the whole session; switching
+// cams only swaps the detector + meme set.
+const engine = {
+  video: null,
+  stream: null,
+  frame: document.createElement("canvas"), // mirrored frame: what MediaPipe sees and what we show
+  fctx: null,
+  small: document.createElement("canvas"), // 160x90 for spin flow
+  sctx: null,
+  starting: null,
+  running: false,
+  lastVideoTime: -1,
+  lastTs: 0,
+  failures: 0,
+  prevGray: null,
+  prevFlowT: 0,
+  fps: 0,
+  fpsT: 0,
+  fpsN: 0,
 };
+engine.fctx = engine.frame.getContext("2d", { willReadFrequently: true });
+engine.small.width = FLOW_W;
+engine.small.height = FLOW_H;
+engine.sctx = engine.small.getContext("2d", { willReadFrequently: true });
 
-function resetDebounce(pack) {
-  const cfg = pack.debounce || {};
-  deb.mode = cfg.mode === "vote" ? "vote" : "streak";
-  deb.stableFrames = Math.max(1, cfg.stableFrames ?? 5);
-  deb.fallbackMs = Math.max(0, cfg.fallbackMs ?? 600);
-  deb.voteSize = Math.max(3, cfg.window ?? cfg.voteWindow ?? 9);
-  deb.majority = clamp(cfg.majority ?? Math.floor(deb.voteSize / 2) + 1, 1, deb.voteSize);
-  deb.current = state.gesture ?? pack.defaultGesture ?? null;
-  deb.pending = null;
-  deb.streak = 0;
-  deb.defaultSince = 0;
-  deb.window.length = 0;
-}
+let active = null; // { pack, detector, ui, debounce state }
+const params = new URLSearchParams(location.search);
 
-function commitGesture(gesture) {
-  deb.current = gesture;
-  return gesture;
-}
-
-/* raw -> shown. Returns the gesture that should be on screen; commits only
-   when the switch rule is satisfied. */
-function debounceStep(raw, now) {
-  const pack = state.pack;
-  if (!pack) return null;
-  const def = pack.defaultGesture;
-  if (!raw) return deb.current;
-  if (raw === deb.current) {
-    deb.pending = null;
-    deb.streak = 0;
-    deb.defaultSince = 0;
-    if (deb.mode === "vote") deb.window.length = 0;
-    return deb.current;
-  }
-
-  if (deb.mode === "vote") {
-    deb.window.push(raw);
-    while (deb.window.length > deb.voteSize) deb.window.shift();
-
-    if (raw === def) {
-      if (!deb.defaultSince) deb.defaultSince = now;
-      if (now - deb.defaultSince >= deb.fallbackMs) {
-        deb.window.length = 0;
-        deb.defaultSince = 0;
-        return commitGesture(def);
-      }
-    } else {
-      deb.defaultSince = 0;
-    }
-
-    const counts = new Map();
-    let best = null;
-    let bestCount = 0;
-    for (const g of deb.window) {
-      if (g === def) continue;
-      const n = (counts.get(g) || 0) + 1;
-      counts.set(g, n);
-      if (n > bestCount) {
-        bestCount = n;
-        best = g;
-      }
-    }
-    const total = deb.window.length;
-    if (best && total >= deb.majority && bestCount >= deb.majority) {
-      deb.window.length = 0;
-      deb.defaultSince = 0;
-      return commitGesture(best);
-    }
-    return deb.current;
-  }
-
-  // streak
-  if (raw === def) {
-    if (!deb.defaultSince) deb.defaultSince = now;
-    deb.pending = null;
-    deb.streak = 0;
-    if (now - deb.defaultSince >= deb.fallbackMs) {
-      deb.defaultSince = 0;
-      return commitGesture(def);
-    }
-    return deb.current;
-  }
-
-  deb.defaultSince = 0;
-  if (deb.pending === raw) deb.streak += 1;
-  else {
-    deb.pending = raw;
-    deb.streak = 1;
-  }
-  if (deb.streak >= deb.stableFrames) {
-    deb.pending = null;
-    deb.streak = 0;
-    return commitGesture(raw);
-  }
-  return deb.current;
-}
-
-// --- HUD + canvas overlay ---
-
-function updateHud() {
-  if (!ui.hud || !state.debug) return;
-  const fps = engine.fps ? Math.round(engine.fps) : 0;
-  const lines = [
-    `showing ${state.gesture ?? "—"}   raw ${state.raw ?? "—"}   ${fps} fps`,
-  ];
-  if (engine.detector && typeof engine.detector.debug === "function") {
-    try {
-      const out = engine.detector.debug();
-      if (Array.isArray(out)) lines.push(...out.map(String));
-      else if (out) lines.push(String(out));
-    } catch {
-      lines.push("debug() unavailable");
-    }
-  }
-  ui.hud.textContent = lines.join("\n");
-}
-
-function drawOverlay(canvas, hands, face) {
-  const ctx = engine.ctx;
-  if (!ctx) return;
-  const w = canvas.width;
-  const h = canvas.height;
-  const scale = clamp(Math.min(w, h) / 480, 0.6, 2.5);
-
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  if (Array.isArray(hands) && hands.length) {
-    ctx.strokeStyle = state.handColor;
-    ctx.fillStyle = state.handColor;
-    ctx.lineWidth = clamp(3 * scale, 1.5, 5);
-    ctx.globalAlpha = 0.92;
-    for (const landmarks of hands) {
-      if (!landmarks || landmarks.length < 21) continue;
-      ctx.beginPath();
-      for (const [a, b] of HAND_CONNECTIONS) {
-        const p = landmarks[a];
-        const q = landmarks[b];
-        if (!p || !q) continue;
-        ctx.moveTo(p.x * w, p.y * h);
-        ctx.lineTo(q.x * w, q.y * h);
-      }
-      ctx.stroke();
-      for (let i = 0; i < landmarks.length; i += 1) {
-        const p = landmarks[i];
-        if (!p) continue;
-        const r = (i % 4 === 0 ? 4.6 : 3.4) * scale;
-        ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  if (state.faceDots && face?.landmarks?.length) {
-    ctx.fillStyle = "rgba(255,255,255,.72)";
-    const r = clamp(1.6 * scale, 1, 3);
-    for (const index of FACE_DOT_INDICES) {
-      const p = face.landmarks[index];
-      if (!p) continue;
-      ctx.beginPath();
-      ctx.arc(p.x * w, p.y * h, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.restore();
-}
-
-// --- camera engine: media, gate, lifecycle ---
-
-function isCamRoute() {
-  return CAM_BY_ID.has(state.route);
-}
-
-function ensureVideo() {
-  if (engine.video) return engine.video;
-  const video = el("video", {
-    class: "cam-video-src",
-    playsinline: "",
-    autoplay: "",
-    muted: "",
-    "aria-hidden": "true",
-    tabindex: "-1",
-    /* Attached and technically visible: iOS stops decoding detached video. */
-    style: "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.001;pointer-events:none;border:0;z-index:-1;",
-  });
-  video.muted = true;
-  video.setAttribute("playsinline", "");
-  (document.getElementById("app") || document.body).append(video);
-  engine.video = video;
-  return video;
-}
-
-function stopStream(stream) {
-  if (!stream) return;
-  for (const track of stream.getTracks()) {
-    try {
-      track.stop();
-    } catch {
-      /* already ended */
-    }
+function cameraErrorMessage(err) {
+  if (!window.isSecureContext) return "The camera only works over https or on localhost. Serve this folder with `python3 -m http.server` and open http://localhost:8000.";
+  switch (err && err.name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Camera access was blocked. Allow the camera for this site in your browser's settings, then reload.";
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "No camera found. Plug one in and reload.";
+    case "NotReadableError":
+      return "Your camera is busy in another app (Zoom, FaceTime, one of the Python cams…). Close it and try again.";
+    default:
+      return `Couldn't start the camera: ${(err && err.message) || err}`;
   }
 }
 
-function stopCamera() {
-  engine.running = false;
-  if (engine.raf) cancelAnimationFrame(engine.raf);
-  engine.raf = 0;
-  stopStream(engine.stream);
-  engine.stream = null;
-  if (engine.video) {
-    try {
-      engine.video.pause();
-    } catch {
-      /* ignore */
-    }
-    engine.video.srcObject = null;
-  }
-  engine.detector = null;
-  engine.detectorPack = null;
-  engine.flowPrev = null;
-  engine.lastVideoTime = -1;
-  engine.lastTs = 0;
-  engine.frameTs = 0;
-  engine.fps = 0;
-  setCanvasVisible(!state.demo);
-}
-
-function waitMetadata(video) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      video.removeEventListener("loadedmetadata", done);
-      window.clearTimeout(timer);
-      resolve();
-    };
-    const timer = window.setTimeout(done, 2500);
-    video.addEventListener("loadedmetadata", done);
-  });
-}
-
-function cameraErrorCopy(err) {
-  if (!window.isSecureContext) {
-    return "The camera needs a secure page. Open this site over https (or localhost), then try again.";
-  }
-  if (!navigator.mediaDevices?.getUserMedia) {
-    return "This browser does not expose a camera API. Try a current Chrome, Safari or Edge.";
-  }
-  const name = err?.name || "";
-  if (name === "NotAllowedError" || name === "SecurityError") {
-    return "Camera access is blocked. Allow this site in the browser's address-bar settings, then try again.";
-  }
-  if (name === "NotFoundError" || name === "OverconstrainedError") {
-    return "No usable camera was found on this device.";
-  }
-  if (name === "NotReadableError" || name === "AbortError") {
-    return "The camera is busy in another app. Close that app and try again.";
-  }
-  return "The camera could not start. Check the browser settings and try again.";
-}
-
-function showGate({ message = "", busy = false, error = false } = {}) {
-  if (!ui.camPane) return;
-  if (ui.demoStage) hideDemoUI();
-
-  let gate = ui.gate;
-  if (!gate) {
-    gate = el("div", {
-      class: "cam-overlay",
-      role: "group",
-      "aria-label": "Camera",
-    });
-    ui.camPane.append(gate);
-    ui.gate = gate;
-    if (getComputedStyle(gate).position === "static") {
-      gate.style.position = "absolute";
-      gate.style.inset = "0";
-      gate.style.zIndex = "3";
-      gate.style.display = "flex";
-      gate.style.flexDirection = "column";
-      gate.style.alignItems = "center";
-      gate.style.justifyContent = "center";
-      gate.style.gap = "16px";
-      gate.style.padding = "28px";
-      gate.style.textAlign = "center";
-      gate.style.color = "#f7f4ed";
-      gate.style.background = "linear-gradient(180deg, rgba(18,16,14,.2), rgba(18,16,14,.78))";
-    }
-  }
-
-  gate.replaceChildren(
-    el("p", { class: "eyebrow", text: "Camera" }),
-    busy
-      ? el("div", { class: "status", role: "status", "aria-live": "polite" },
-        el("span", { class: "spinner", "aria-hidden": "true" }),
-        el("span", { text: message }),
-      )
-      : el("p", { role: "status", text: message }),
-    el("div", { style: "display:flex;flex-wrap:wrap;gap:10px;justify-content:center;" },
-      el("button", {
-        class: "btn",
-        type: "button",
-        text: busy ? "Starting…" : error ? "Try again" : "Allow camera",
-        disabled: busy ? true : null,
-        onclick: () => ensureCamera({ force: true }),
-      }),
-      el("button", {
-        class: "btn-ghost",
-        type: "button",
-        text: "Watch demo",
-        onclick: () => setDemo(true),
-      }),
-    ),
-  );
-}
-
-async function ensureCamera({ force = false } = {}) {
-  if (!isCamRoute() || state.demo || !state.pack) return;
-  if (engine.stream || engine.starting) return;
-  const pack = state.pack;
-
-  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    showGate({ message: cameraErrorCopy(), error: true });
-    return;
-  }
-
-  let granted = false;
-  let denied = false;
-  if (navigator.permissions?.query) {
-    try {
-      const status = await navigator.permissions.query({ name: "camera" });
-      granted = status.state === "granted";
-      denied = status.state === "denied";
-    } catch {
-      granted = store.get(K.camAllowed) === "1";
-    }
-  } else {
-    granted = store.get(K.camAllowed) === "1";
-  }
-
-  if (state.pack !== pack || state.demo || !isCamRoute()) return;
-  if (denied && !force) {
-    showGate({ message: cameraErrorCopy({ name: "NotAllowedError" }), error: true });
-    return;
-  }
-  if (granted || force) {
-    await startCamera();
-    return;
-  }
-  showGate({
-    message: "Turn on the camera to play for real. Nothing is recorded or uploaded.",
-  });
-}
-
-async function startCamera() {
-  const pack = state.pack;
-  if (!pack || engine.starting || engine.stream || !isCamRoute() || state.demo) return;
-  const token = state.viewToken;
-  engine.starting = true;
-  showGate({ message: "Waiting for camera…", busy: true });
-
-  let stream = null;
+/** True when the browser already has camera permission for this site, so a
+ * return visit can start without the "Allow camera" click. */
+async function cameraAlreadyAllowed() {
+  if (params.get("source") === "test") return false;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false,
-    });
-    if (token !== state.viewToken || state.pack !== pack || state.demo) {
-      stopStream(stream);
-      return;
-    }
-    engine.stream = stream;
-
-    const video = ensureVideo();
-    video.srcObject = stream;
-    try {
-      await video.play();
-    } catch {
-      /* Safari occasionally resolves playback after metadata; metadata wait covers it */
-    }
-    if (!video.videoWidth) await waitMetadata(video);
-    if (token !== state.viewToken || state.pack !== pack || state.demo) {
-      stopCamera();
-      return;
-    }
-    if (!video.videoWidth) throw Object.assign(new Error("no frames"), { name: "NotReadableError" });
-
-    store.set(K.camAllowed, "1");
-    state.demo = false;
-    store.set(K.demo, "0");
-    stopDemoCycle();
-    hideDemoUI();
-    showGate({ message: "Loading hand tracking…", busy: true });
-
-    const canvas = ui.canvas;
-    if (!canvas) {
-      stopCamera();
-      return;
-    }
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    setCanvasVisible(true);
-    engine.canvas = canvas;
-    engine.ctx = canvas.getContext("2d", { alpha: false });
-
-    await applyOptions(pack.landmarkerOptions || {});
-    let tasks;
-    try {
-      const poseTask = pack.needs?.pose ? getTask("pose") : Promise.resolve(null);
-      tasks = await Promise.all([getTask("hand"), getTask("face"), poseTask]);
-    } catch {
-      if (token === state.viewToken) {
-        showGate({
-          message: "The vision models could not load. Check the connection, then try again.",
-          error: true,
-        });
-      }
-      stopCamera();
-      return;
-    }
-    if (token !== state.viewToken || state.pack !== pack || state.demo) {
-      stopCamera();
-      return;
-    }
-    engine.handTask = tasks[0] || null;
-    engine.faceTask = tasks[1] || null;
-    engine.poseTask = tasks[2] || null;
-
-    resetDebounce(pack);
-    await loadDetector(pack, token);
-    if (token !== state.viewToken || state.pack !== pack || state.demo) {
-      stopCamera();
-      return;
-    }
-    if (ui.gate) {
-      ui.gate.remove();
-      ui.gate = null;
-    }
-
-    engine.lastVideoTime = -1;
-    engine.lastTs = 0;
-    engine.frameTs = 0;
-    engine.flowPrev = null;
-    engine.fps = 0;
-    engine.running = true;
-    cancelAnimationFrame(engine.raf);
-    engine.raf = requestAnimationFrame(tick);
-    syncChips();
-    updateHud();
-  } catch (err) {
-    stopStream(stream);
-    if (engine.stream === stream) {
-      engine.stream = null;
-      if (engine.video) engine.video.srcObject = null;
-    }
-    if (token === state.viewToken && !state.demo) {
-      showGate({ message: cameraErrorCopy(err), error: true });
-    }
-  } finally {
-    engine.starting = false;
-    if (token === state.viewToken) {
-      syncChips();
-    } else if (isCamRoute() && !state.demo && !engine.stream) {
-      /* The view changed mid-request; re-evaluate for the view that is up now. */
-      ensureCamera();
-    }
-  }
-}
-
-async function loadDetector(pack, token) {
-  if (engine.detector && engine.detectorPack === pack) return;
-  engine.detector = null;
-  engine.detectorPack = null;
-  try {
-    const detector = await Promise.resolve(pack.createDetector());
-    if (token !== state.viewToken || state.pack !== pack) return;
-    engine.detector = detector || null;
-    engine.detectorPack = pack;
-    resetDebounce(pack);
-    showGesture(pack.defaultGesture || null, { force: true });
+    const status = await navigator.permissions.query({ name: "camera" });
+    return status.state === "granted";
   } catch {
-    if (token === state.viewToken) toast("Tracking could not start for this pack.");
+    // browsers without the camera permission query: trust our own note
+    // that it worked last time (worst case the browser just asks again)
+    return store.get("camAllowed") === "1";
   }
 }
 
-// --- frame loop ---
-
-function readFlow(canvas, dt) {
-  if (!engine.flowCanvas) {
-    engine.flowCanvas = document.createElement("canvas");
-    engine.flowCanvas.width = FLOW_W;
-    engine.flowCanvas.height = FLOW_H;
-    engine.flowCtx = engine.flowCanvas.getContext("2d", { willReadFrequently: true });
-  }
-  const flowCtx = engine.flowCtx;
-  if (!flowCtx) return null;
-  flowCtx.drawImage(canvas, 0, 0, FLOW_W, FLOW_H);
-  const pixels = flowCtx.getImageData(0, 0, FLOW_W, FLOW_H).data;
-  const count = FLOW_W * FLOW_H;
-  if (!engine.flowBuffers) {
-    engine.flowBuffers = [new Float32Array(count), new Float32Array(count)];
-  }
-  engine.flowFlip = 1 - engine.flowFlip;
-  const gray = toGray(pixels, count, engine.flowBuffers[engine.flowFlip]);
-  let flow = null;
-  if (engine.flowPrev) {
-    flow = flowSignal(engine.flowPrev, gray, FLOW_W, FLOW_H);
-    if (flow) {
-      const scaled = flow.magnitude * (33.3 / dt);
-      flow.magnitude = Number.isFinite(scaled) ? scaled : 0;
+async function ensureCamera(onStatus) {
+  if (engine.stream) return;
+  if (engine.starting) return engine.starting;
+  engine.starting = (async () => {
+    onStatus("Starting camera…");
+    let stream;
+    if (params.get("source") === "test") stream = startTestSource();
+    else {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw Object.assign(new Error("This browser can't access cameras."), { name: "NotSupported" });
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
     }
+    const video = el("video", { playsinline: true, muted: true, autoplay: true, class: "cam-source", "aria-hidden": "true" });
+    video.muted = true;
+    // iOS Safari can stop decoding a camera <video> that isn't in the page,
+    // so keep it attached (invisible) - we show the mirrored canvas instead
+    document.body.append(video);
+    video.srcObject = stream;
+    await video.play();
+    if (!video.videoWidth) await new Promise((r) => video.addEventListener("loadedmetadata", r, { once: true }));
+    engine.video = video;
+    engine.stream = stream;
+    if (params.get("source") !== "test") store.set("camAllowed", "1");
+    engine.frame.width = video.videoWidth;
+    engine.frame.height = video.videoHeight;
+  })();
+  try {
+    await engine.starting;
+  } finally {
+    engine.starting = null;
   }
-  engine.flowPrev = gray;
-  return flow;
 }
 
-function tick() {
-  if (!engine.running) return;
-  engine.raf = requestAnimationFrame(tick);
+async function ensureModels(pack, onStatus) {
+  onStatus("Loading hand model…");
+  await getTask("hand");
+  onStatus("Loading face model…");
+  await getTask("face");
+  if (pack.needs.pose) {
+    onStatus("Loading body pose model…");
+    await getTask("pose");
+  }
+  await applyOptions(pack.landmarkerOptions);
+}
 
-  const video = engine.video;
-  const canvas = engine.canvas;
-  const pack = state.pack;
-  if (!video || !canvas || !pack) return;
-  if (video.readyState < 2 || !video.videoWidth) return;
-  if (video.currentTime === engine.lastVideoTime) return;
+function blendshapeMap(faceRes) {
+  if (!faceRes.faceBlendshapes || !faceRes.faceBlendshapes.length) return null;
+  const m = {};
+  for (const c of faceRes.faceBlendshapes[0].categories) m[c.categoryName] = c.score;
+  return m;
+}
+
+async function tick() {
+  if (!engine.running) return;
+  requestAnimationFrame(tick);
+  const { video, frame, fctx } = engine;
+  if (!active || !video || video.readyState < 2 || video.currentTime === engine.lastVideoTime) return;
   engine.lastVideoTime = video.currentTime;
 
+  const w = frame.width;
+  const h = frame.height;
+  fctx.save();
+  fctx.translate(w, 0);
+  fctx.scale(-1, 1); // mirror like a selfie cam, same as cv2.flip(frame, 1)
+  fctx.drawImage(video, 0, 0, w, h);
+  fctx.restore();
+
   const now = performance.now();
-  const previous = engine.frameTs;
-  const dt = previous ? Math.max(1, now - previous) : 33.3;
-  engine.frameTs = now;
+  // MediaPipe rejects any timestamp that isn't strictly later than the
+  // last one a task saw, so never hand it a repeat
   const ts = Math.max(now, engine.lastTs + 1);
   engine.lastTs = ts;
-  engine.fps = previous
-    ? (engine.fps ? engine.fps * 0.85 + (1000 / dt) * 0.15 : 1000 / dt)
-    : 30;
-
-  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    engine.ctx = null;
-  }
-  if (!engine.ctx) engine.ctx = canvas.getContext("2d", { alpha: false });
-  const draw = engine.ctx;
-  if (!draw) return;
-
-  const token = state.viewToken;
-  const w = canvas.width;
-  const h = canvas.height;
-
-  /* Mirror in the draw transform, never with CSS: MediaPipe reads this same
-     canvas, so landmarks and overlay share one coordinate space. */
-  draw.setTransform(-1, 0, 0, 1, w, 0);
-  draw.drawImage(video, 0, 0, w, h);
-  draw.setTransform(1, 0, 0, 1, 0, 0);
-
-  /* Read flow before the overlay is painted so the skeleton does not count
-     as motion. */
-  const flow = pack.needs?.flow ? readFlow(canvas, dt) : null;
-
-  let hands = [];
-  let face = null;
-  let pose = null;
+  const { pack, detector } = active;
+  let handRes;
+  let faceRes;
+  let poseRes = null;
   try {
-    if (pack.needs?.pose && engine.poseTask) {
-      const result = engine.poseTask.detectForVideo(canvas, ts);
-      pose = result?.landmarks?.[0] || result?.poseLandmarks?.[0] || null;
+    handRes = (await getTask("hand")).detectForVideo(frame, ts);
+    faceRes = (await getTask("face")).detectForVideo(frame, ts);
+    if (pack.needs.pose) poseRes = (await getTask("pose")).detectForVideo(frame, ts);
+    engine.failures = 0;
+  } catch (err) {
+    if (++engine.failures === 1) console.error(err);
+    if (engine.failures === 30) toast("Detection keeps failing. Try reloading the page.");
+    return;
+  }
+  if (!active || active.pack !== pack) return; // switched cams mid-frame
+
+  let flow = null;
+  if (pack.needs.flow) {
+    engine.sctx.drawImage(frame, 0, 0, FLOW_W, FLOW_H);
+    const gray = toGray(engine.sctx.getImageData(0, 0, FLOW_W, FLOW_H).data);
+    if (engine.prevGray) {
+      flow = flowSignal(engine.prevGray, gray);
+      // Python measured per frame at ~30fps; scale to that so a slower
+      // browser frame rate doesn't inflate the per-frame motion
+      const dt = Math.min(100, Math.max(16, now - engine.prevFlowT));
+      flow.magnitude *= 33.3 / dt;
     }
-    if (engine.handTask) {
-      const result = engine.handTask.detectForVideo(canvas, ts);
-      hands = result?.landmarks || [];
+    engine.prevGray = gray;
+    engine.prevFlowT = now;
+  }
+
+  const face =
+    faceRes.faceLandmarks && faceRes.faceLandmarks.length
+      ? {
+          landmarks: faceRes.faceLandmarks[0],
+          blendshapes: blendshapeMap(faceRes),
+          matrix: (faceRes.facialTransformationMatrixes || [])[0] || null,
+        }
+      : null;
+
+  const ctx = {
+    now,
+    hands: handRes.landmarks || [],
+    face,
+    pose: poseRes && poseRes.landmarks && poseRes.landmarks.length ? poseRes.landmarks[0] : null,
+    flow,
+    frameW: w,
+    frameH: h,
+    readPixels: pack.needs.pixels ? (x, y, rw, rh) => fctx.getImageData(x, y, rw, rh) : null,
+  };
+
+  const raw = detector.update(ctx);
+  debounce(raw, now);
+  drawOverlays(ctx);
+  updateHud(raw);
+
+  engine.fpsN++;
+  if (now - engine.fpsT > 1000) {
+    engine.fps = (engine.fpsN * 1000) / (now - engine.fpsT);
+    engine.fpsN = 0;
+    engine.fpsT = now;
+  }
+}
+
+// hand skeleton colours - "classic" is the green lines + orange joints the
+// desktop Python cams drew
+export const HAND_STYLES = {
+  classic: { label: "Classic green", line: "#78dc50", joint: "#ff8c3c" },
+  white: { label: "White", line: "#ffffff", joint: "#1b1a17" },
+  pink: { label: "Pink", line: "#ff6ec7", joint: "#ffffff" },
+  cyan: { label: "Cyan", line: "#4fe3ff", joint: "#ffffff" },
+  yellow: { label: "Yellow", line: "#ffe14f", joint: "#1b1a17" },
+};
+
+function handStyle() {
+  const key = store.get("handColor", "classic");
+  if (HAND_STYLES[key]) return HAND_STYLES[key];
+  if (/^#[0-9a-f]{6}$/i.test(key)) return { line: key, joint: "#ffffff" }; // custom pick
+  return HAND_STYLES.classic;
+}
+
+function drawOverlays(ctx) {
+  const { fctx } = engine;
+  const w = ctx.frameW;
+  const h = ctx.frameH;
+  const s = Math.max(1, w / 640);
+  const style = handStyle();
+  if (ctx.face && store.get("faceDots", "1") === "1") {
+    fctx.globalAlpha = 0.5;
+    fctx.fillStyle = style.line;
+    for (const p of ctx.face.landmarks) fctx.fillRect(p.x * w - 0.75 * s, p.y * h - 0.75 * s, 1.5 * s, 1.5 * s);
+    fctx.globalAlpha = 1;
+  }
+  for (const lm of ctx.hands) {
+    // thin like the desktop cams' cv2 lines (they drew on a bigger frame)
+    fctx.lineWidth = 1.2 * s;
+    fctx.strokeStyle = style.line;
+    fctx.beginPath();
+    for (const [a, b] of HAND_CONNECTIONS) {
+      fctx.moveTo(lm[a].x * w, lm[a].y * h);
+      fctx.lineTo(lm[b].x * w, lm[b].y * h);
     }
-    if (engine.faceTask) {
-      const result = engine.faceTask.detectForVideo(canvas, ts);
-      if (result?.faceLandmarks?.length) {
-        face = {
-          landmarks: result.faceLandmarks[0],
-          blendshapes: result.faceBlendshapes?.[0]?.categories || [],
-          matrix: result.facialTransformationMatrixes?.[0] || null,
-        };
+    fctx.stroke();
+    fctx.fillStyle = style.joint;
+    for (const p of lm) {
+      fctx.beginPath();
+      fctx.arc(p.x * w, p.y * h, 2.2 * s, 0, Math.PI * 2);
+      fctx.fill();
+    }
+  }
+}
+
+// ---------------------------------------------------------------- debounce
+// streak mode = the Python cams' STABLE_FRAMES_REQUIRED + DEFAULT_FALLBACK_MS;
+// vote mode = hamster's majority vote over a sliding window.
+function debounce(gesture, now) {
+  const a = active;
+  const cfg = a.pack.debounce;
+  const def = a.pack.defaultGesture;
+  if (cfg.mode === "vote") {
+    a.votes.push(gesture);
+    if (a.votes.length > cfg.window) a.votes.shift();
+    const counts = new Map();
+    for (const g of a.votes) counts.set(g, (counts.get(g) || 0) + 1);
+    let top = null;
+    let topN = 0;
+    for (const [g, n] of counts) if (n > topN) [top, topN] = [g, n];
+    if (topN >= cfg.majority && top !== a.current) showGesture(top);
+    return;
+  }
+  if (gesture === a.candidate) a.streak++;
+  else {
+    a.candidate = gesture;
+    a.streak = 1;
+  }
+  const need = (cfg.perGesture && cfg.perGesture[gesture]) || cfg.stableFrames;
+  if (a.streak >= need && gesture !== a.current) showGesture(gesture);
+  if (gesture !== def) a.lastNonDefaultAt = now;
+  else if (now - a.lastNonDefaultAt > cfg.fallbackMs && a.current !== def) showGesture(def);
+}
+
+// ---------------------------------------------------------------- meme pane
+const imageCache = new Map();
+const videoCache = new Map();
+
+function preloadPack(pack) {
+  for (const files of Object.values(pack.memes)) {
+    for (const f of files) {
+      const url = assetUrl(pack.id, f);
+      if (isVideo(f)) {
+        if (!videoCache.has(url)) {
+          const v = el("video", { src: url, muted: true, loop: true, playsinline: true, preload: "auto" });
+          v.muted = true;
+          videoCache.set(url, v);
+        }
+      } else if (!imageCache.has(url)) {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = url;
+        imageCache.set(url, img);
       }
     }
-  } catch {
-    /* one dropped frame is not fatal; the next one usually recovers */
   }
-
-  if (token !== state.viewToken || engine.canvas !== canvas || state.pack !== pack) return;
-
-  const ctx = { now: ts, hands, face, pose, flow, frameW: w, frameH: h };
-  let raw = null;
-  if (engine.detector) {
-    try {
-      raw = engine.detector.update(ctx);
-    } catch {
-      raw = null;
-    }
-  }
-  if (typeof raw !== "string" || !raw) raw = state.gesture || pack.defaultGesture || null;
-  state.raw = raw;
-
-  const next = debounceStep(raw, ts);
-  if (next && next !== state.gesture) showGesture(next);
-
-  drawOverlay(canvas, hands, face);
-  updateHud();
 }
 
-// --- router ---
+function showGesture(gesture) {
+  const a = active;
+  if (!a) return;
+  a.current = gesture;
+  const files = a.pack.memes[gesture] || a.pack.memes[a.pack.defaultGesture];
+  const file = files[Math.floor(Math.random() * files.length)];
+  const url = assetUrl(a.pack.id, file);
+  const pane = a.ui.memePane;
 
-function readHashId() {
-  return location.hash.replace(/^#/, "").replace(/^\/+|\/+$/g, "").toLowerCase();
-}
-
-function route() {
-  let id = readHashId();
-  if (!id) {
-    const last = store.get(K.lastCam);
-    id = CAM_BY_ID.has(last) ? last : "home";
-  } else if (id !== "home" && !CAM_BY_ID.has(id) && !SOON_BY_ID.has(id)) {
-    id = "home";
-  }
-  const canonical = `#/${id}`;
-  if (location.hash !== canonical) history.replaceState(null, "", canonical);
-  if (CAM_BY_ID.has(id)) store.set(K.lastCam, id);
-  renderRoute(id);
-}
-
-let hasRendered = false;
-
-function setCanvasVisible(visible) {
-  if (!ui.canvas) return;
-  ui.canvas.hidden = !visible;
-  /* .cam-pane canvas sets display:block, which would beat UA [hidden]. */
-  ui.canvas.style.display = visible ? "block" : "none";
-}
-
-function resetCamRefs() {
-  ui.camPane = null;
-  ui.canvas = null;
-  ui.memePane = null;
-  ui.sticker = null;
-  ui.hud = null;
-  ui.panel = null;
-  ui.guide = null;
-  ui.panelTab = null;
-  ui.demoStage = null;
-  ui.demoBadge = null;
-  ui.demoEmoji = null;
-  ui.demoLabel = null;
-  ui.gate = null;
-}
-
-function renderRoute(id) {
-  const view = $("#view");
-  if (!view) return;
-
-  const cam = CAM_BY_ID.get(id) || null;
-  const soon = SOON_BY_ID.get(id) || null;
-  const wasCam = !!CAM_BY_ID.get(state.route);
-
-  state.viewToken += 1;
-  const token = state.viewToken;
-
-  if (wasCam && !cam) {
-    stopDemoCycle();
-    stopCamera();
-    resetCamRefs();
-  }
-
-  state.route = id;
-
-  if (cam) {
-    const changed = state.pack !== cam;
-    if (changed) {
-      state.gesture = null;
-      state.raw = null;
-      deb.pending = null;
-      deb.streak = 0;
-      deb.defaultSince = 0;
-      deb.window.length = 0;
-    }
-    state.pack = cam;
-    document.documentElement.style.setProperty("--accent", cam.accent || "#e0803a");
-
-    const built = camView(cam);
-    view.replaceChildren(built.node);
-    engine.canvas = built.canvas;
-    engine.ctx = null;
-    if (engine.video?.videoWidth) {
-      built.canvas.width = engine.video.videoWidth;
-      built.canvas.height = engine.video.videoHeight;
-    }
-    engine.lastVideoTime = -1;
-    engine.flowPrev = null;
-
-    preloadPack(cam);
-    state.gesture = null;
-    resetDebounce(cam);
-    showGesture(cam.defaultGesture, { force: true });
-
-    if (state.demo) {
-      showDemoUI(cam);
-      startDemoCycle();
-    } else if (engine.stream) {
-      loadDetector(cam, token);
-    } else {
-      showGate({ message: "Checking the camera…", busy: true });
-      ensureCamera();
-    }
-
-    setTitle(`${cam.name || titleCase(cam.id)} — Meme Cam`);
-    renderCrumbs([
-      { label: "Home", href: "#/home" },
-      { label: cam.name || titleCase(cam.id) },
-    ]);
+  let media;
+  if (isVideo(file)) {
+    media = videoCache.get(url);
+    media.currentTime = 0; // restart from frame 0, like the Python video caps
+    media.play().catch(() => {});
   } else {
-    state.pack = null;
-    state.gesture = null;
-    state.raw = null;
-    engine.canvas = null;
-    engine.ctx = null;
-    document.documentElement.style.removeProperty("--accent");
-    view.replaceChildren(soon ? soonView(soon) : homeView());
-    setTitle(soon ? `${soon.name || titleCase(soon.id)} — Meme Cam` : "Meme Cam");
-    renderCrumbs(
-      soon
-        ? [{ label: "Home", href: "#/home" }, { label: soon.name || titleCase(soon.id) }]
-        : [{ label: "Home" }],
-    );
+    media = el("img", { src: url, alt: a.pack.guide[gesture] ? a.pack.guide[gesture][0] : gesture });
+    media.onload = () => pane.classList.remove("loading");
+    if (media.complete) pane.classList.remove("loading");
   }
-
-  syncNav();
-  syncChips();
-  if (hasRendered && window.matchMedia?.("(max-width: 900px)").matches) setSidebar(false);
-  hasRendered = true;
-}
-
-// --- keyboard + boot ---
-
-function onKeydown(event) {
-  if (event.defaultPrevented) return;
-  if (event.key === "Escape") {
-    if (state.panelOpen) {
-      setPanel(false, { focusTab: true });
-      event.preventDefault();
-      return;
-    }
-    if (state.sidebarOpen) {
-      setSidebar(false, { focusToggle: true });
-      event.preventDefault();
-      return;
+  for (const old of [...pane.querySelectorAll("img, video")]) {
+    if (old !== media) {
+      if (old.tagName === "VIDEO") old.pause();
+      old.remove();
     }
   }
-  if (!isCamRoute() || !state.pack) return;
-  if (event.metaKey || event.ctrlKey || event.altKey) return;
-  if (!/^[1-9]$/.test(event.key)) return;
-  const target = event.target;
-  const tag = target?.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
-  const keys = Object.keys(state.pack.guide || {});
-  const key = keys[Number(event.key) - 1];
-  if (!key) return;
-  event.preventDefault();
-  forceGesture(key);
+  media.classList.remove("swap");
+  void media.offsetWidth;
+  media.classList.add("swap");
+  if (!media.isConnected) pane.prepend(media);
+  if (media.tagName === "VIDEO") pane.classList.remove("loading");
+
+  for (const li of a.ui.guideList.children) li.classList.toggle("active", li.dataset.gesture === gesture);
 }
 
-function wireChrome() {
-  $("#themeBtn")?.addEventListener("click", toggleTheme);
-  $("#shareBtn")?.addEventListener("click", share);
-  $("#sidebarToggle")?.addEventListener("click", () => setSidebar(!state.sidebarOpen));
-  $("#scrim")?.addEventListener("click", () => setSidebar(false));
-  window.addEventListener("hashchange", route);
-  document.addEventListener("keydown", onKeydown);
-  window.addEventListener("pagehide", () => {
-    stopDemoCycle();
-    stopCamera();
+// ---------------------------------------------------------------- HUD
+let debugOn = store.get("debug") === "1";
+
+function updateHud(raw) {
+  const a = active;
+  if (!a || !a.ui.hud) return;
+  a.ui.hud.hidden = !debugOn;
+  if (!debugOn) return;
+  a.ui.hud.textContent = [
+    `showing ${a.current}   raw ${raw}   ${engine.fps.toFixed(0)} fps`,
+    ...a.detector.debug(),
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------- views
+function camIcon() {
+  return svg('<rect x="2.5" y="5.5" width="11" height="9" rx="2"/><path d="m13.5 9 4-2.5v7l-4-2.5"/>');
+}
+
+function igUrl() {
+  return `https://instagram.com/${encodeURIComponent(CREDITS.instagram)}`;
+}
+
+function requestNote() {
+  return el(
+    "p",
+    { class: "request-note" },
+    "Have a request? DM ",
+    el("a", { href: igUrl(), target: "_blank", rel: "noopener", text: CREDITS.instagram }),
+    " on Instagram."
+  );
+}
+
+// credits: one line of plain links, centred in the top bar on every page
+function mountCredits() {
+  const ext = { target: "_blank", rel: "noopener" };
+  const parts = [el("span", {}, "Made by ", el("a", { href: igUrl(), ...ext, text: `@${CREDITS.instagram}` }))];
+  if (CREDITS.email) parts.push(el("a", { href: `mailto:${CREDITS.email}`, text: "Email" }));
+  if (CREDITS.coffee) parts.push(el("a", { href: CREDITS.coffee, ...ext, text: "Buy me a coffee" }));
+  const credits = el("aside", { class: "credits-float", "aria-label": "Credits" });
+  parts.forEach((part, i) => {
+    if (i) credits.append(el("span", { "aria-hidden": "true", text: "·" }));
+    credits.append(part);
+  });
+  // centred in the top bar, above the line
+  $(".topbar").append(credits);
+}
+
+function renderHome() {
+  stopLoop();
+  root.dataset.view = "home";
+  closeMobileSidebar();
+  setActive("home", [["Cams", "#/home"]]);
+
+  const items = [
+    ...CAMS.map((c) => ({
+      id: c.id,
+      name: c.name,
+      img: thumbFile(c.memes[c.defaultGesture][0]),
+      pos: c.coverPosition,
+    })),
+    ...COMING_SOON.map((c) => ({ id: c.id, name: c.name, img: c.cover, soon: true })),
+  ];
+
+  view.replaceChildren(
+    el(
+      "div",
+      { class: "home-hero" },
+      el("h1", { class: "home-title", text: "Gesture Meme Cam" }),
+      el("p", { class: "home-sub", text: "Make faces or gestures for matching memes to pop up" })
+    ),
+    el(
+      "div",
+      { class: "tiles" },
+      items.map((it) =>
+        el(
+          it.soon ? "div" : "a",
+          it.soon ? { class: "tile soon", "aria-disabled": "true" } : { class: "tile", href: `#/${it.id}` },
+          el(
+            "div",
+            { class: "tile-img" },
+            el("img", { src: assetUrl(it.id, it.img), alt: "", loading: "lazy", style: it.pos ? `object-position: ${it.pos}` : null })
+          ),
+          el(
+            "div",
+            { class: "tile-cap" },
+            el("img", { class: "tile-avatar", src: assetUrl(it.id, it.img), alt: "" }),
+            el("span", { class: "tile-name", text: it.name }),
+            it.soon ? el("span", { class: "tile-tag", text: "Soon" }) : null
+          )
+        )
+      )
+    )
+  );
+}
+
+let manifestPromise = null;
+function loadManifest() {
+  if (!manifestPromise) manifestPromise = fetch("assets/manifest.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  return manifestPromise;
+}
+
+function renderGallery(item) {
+  stopLoop();
+  root.dataset.view = "page";
+  setActive(item.id, [["Cams", "#/home"], ["Coming soon"], [item.name]]);
+  const grid = el("div", { class: "gallery" });
+  view.replaceChildren(
+    el("div", { class: "eyebrow", text: "Coming soon" }),
+    el("h1", { class: "title", text: item.name }),
+    el("p", { class: "lede", text: "The pics are ready but there's no gesture detector for this one yet." }),
+    grid
+  );
+  loadManifest().then((m) => {
+    const files = m[item.id] || [];
+    grid.replaceChildren(...files.map((f) => el("img", { src: assetUrl(item.id, f), alt: f, loading: "lazy", title: f })));
+    if (!files.length) grid.append(el("p", { class: "lede", text: "No pics found. Run tools/sync_assets.py." }));
   });
 }
 
-function boot() {
-  ensureVideo();
-  buildNav();
-  syncThemeButton();
-  state.sidebarOpen = document.documentElement.dataset.sidebar !== "closed";
-  syncSidebar();
-  wireChrome();
-
-  const toastNode = $("#toast");
-  if (toastNode) {
-    toastNode.setAttribute("aria-live", "polite");
-    toastNode.setAttribute("role", "status");
-  }
-
-  route();
-  window.__mc = {
-    force: forceGesture,
-    get active() {
-      return state.gesture;
-    },
-    engine,
-  };
+function faceDotsBtn() {
+  const on = () => store.get("faceDots", "1") === "1";
+  const b = el("button", { class: "chip", "aria-pressed": String(on()), title: "Show the face-tracking dots on your face" }, "Face dots");
+  b.addEventListener("click", () => {
+    store.set("faceDots", on() ? "0" : "1");
+    b.setAttribute("aria-pressed", String(on()));
+  });
+  return b;
 }
 
-boot();
+function colorPicker() {
+  const current = store.get("handColor", "classic");
+  const wrap = el("div", { class: "swatches", role: "radiogroup", "aria-label": "Hand skeleton colour" });
+  const select = (key) => {
+    store.set("handColor", key);
+    for (const b of wrap.querySelectorAll("[role=radio]")) b.setAttribute("aria-checked", String(b.dataset.key === key));
+    custom.parentElement.setAttribute("aria-checked", String(!HAND_STYLES[key]));
+  };
+  for (const [key, st] of Object.entries(HAND_STYLES)) {
+    const b = el("button", {
+      class: "swatch",
+      role: "radio",
+      "data-key": key,
+      "aria-checked": String(current === key),
+      "aria-label": st.label,
+      title: st.label,
+      style: `--line:${st.line};--joint:${st.joint}`,
+    });
+    b.addEventListener("click", () => select(key));
+    wrap.append(b);
+  }
+  const custom = el("input", { type: "color", value: HAND_STYLES[current] ? "#ff6ec7" : current, "aria-label": "Custom colour" });
+  custom.addEventListener("input", () => select(custom.value));
+  wrap.append(el("label", { class: "swatch custom", title: "Custom colour", "aria-checked": String(!HAND_STYLES[current]) }, custom));
+  return wrap;
+}
+
+function renderCam(pack) {
+  root.dataset.view = "cam";
+  closeMobileSidebar();
+  store.set("lastCam", pack.id);
+  setActive(pack.id, [["Cams", "#/home"], [pack.name]]);
+  preloadPack(pack);
+
+  const order = Object.keys(pack.guide);
+  const count = Object.keys(pack.memes).length;
+
+  const debugBtn = el("button", { class: "chip", "aria-pressed": String(debugOn), title: "Show the numbers the detector is using" }, "Debug");
+  debugBtn.addEventListener("click", () => {
+    debugOn = !debugOn;
+    store.set("debug", debugOn ? "1" : "0");
+    debugBtn.setAttribute("aria-pressed", String(debugOn));
+    if (active && active.ui.hud) active.ui.hud.hidden = !debugOn;
+  });
+
+  const hud = el("pre", { class: "hud", hidden: true });
+  const status = el("div", { class: "status" });
+  const startBtn = el("button", { class: "btn" }, camIcon(), "Allow camera");
+  const overlay = el(
+    "div",
+    { class: "cam-overlay" },
+    svg('<circle cx="10" cy="10.5" r="4"/><rect x="2.5" y="5" width="15" height="11" rx="2.5"/><path d="M7 5 8 3.5h4L13 5"/>', "lens"),
+    el("p", { text: "Allow your camera to start. Video stays on this device." }),
+    startBtn,
+    status
+  );
+  const camPane = el(
+    "div",
+    { class: "pane cam-pane" },
+    overlay,
+    hud
+  );
+  const memePane = el("div", { class: "pane meme-pane loading" });
+
+  const guideList = el(
+    "ul",
+    { class: "guide-list" },
+    order.map((g, i) =>
+      el(
+        "li",
+        { class: "guide-item", "data-gesture": g },
+        (pack.guideAllPics || []).includes(g) && pack.memes[g].length > 1
+          ? el(
+              "div",
+              { class: "guide-thumbs" },
+              pack.memes[g].slice(0, 2).map((f) => el("img", { src: assetUrl(pack.id, thumbFile(f)), alt: "", loading: "lazy" }))
+            )
+          : el("img", { class: "guide-thumb", src: assetUrl(pack.id, thumbFile(pack.memes[g][0])), alt: "", loading: "lazy" }),
+        el(
+          "div",
+          {},
+          el("div", { class: "guide-name", text: pack.guide[g][0] }),
+          el("div", { class: "guide-how", text: pack.guide[g][1] })
+        )
+      )
+    )
+  );
+  // options live in a pull-out panel on the right so the meme + camera can
+  // fill the whole window
+  const closeBtn = el("button", { class: "icon-btn panel-close", "aria-label": "Close panel", title: "Close" }, svg('<path d="M5 5l10 10M15 5 5 15"/>'));
+  const panel = el(
+    "aside",
+    { class: "panel", id: "panel", "aria-label": `${pack.name} options` },
+    el(
+      "div",
+      { class: "panel-head" },
+      el("div", {}, el("div", { class: "eyebrow", text: `${count} gestures` }), el("h1", { class: "title", text: pack.name })),
+      closeBtn
+    ),
+    el("div", { class: "panel-controls" }, debugBtn, faceDotsBtn()),
+    el("div", { class: "eyebrow panel-label", text: "Hand colour" }),
+    colorPicker(),
+    el("div", { class: "eyebrow panel-label", text: "Gestures" }),
+    guideList,
+    el("p", {
+      class: "guide-note",
+      text: "Listed in the order they're checked: when a pose fits two gestures, the earlier one wins. Hold a pose for a moment and the meme switches.",
+    }),
+    requestNote()
+  );
+  const tab = el("button", { class: "panel-tab", "aria-controls": "panel", title: "Gestures and options" }, svg('<path d="M12.5 5 7.5 10l5 5"/>'), el("span", { text: "Gestures" }));
+  const setPanel = (open) => {
+    root.dataset.panel = open ? "open" : "closed";
+    tab.setAttribute("aria-expanded", String(open));
+    store.set("panel", open ? "open" : "closed");
+  };
+  tab.addEventListener("click", () => setPanel(root.dataset.panel !== "open"));
+  closeBtn.addEventListener("click", () => setPanel(false));
+  setPanel(store.get("panel", "closed") === "open");
+
+  view.replaceChildren(el("div", { class: "stage" }, camPane, memePane), tab, panel);
+
+  active = {
+    pack,
+    detector: pack.createDetector(),
+    ui: { camPane, memePane, guideList, hud, overlay, status },
+    current: null,
+    candidate: pack.defaultGesture,
+    streak: 0,
+    lastNonDefaultAt: performance.now(),
+    votes: [],
+  };
+  engine.prevGray = null;
+  showGesture(pack.defaultGesture);
+
+  const setStatus = (t) => (status.textContent = t);
+  const go = async () => {
+    startBtn.hidden = true;
+    overlay.classList.remove("error");
+    const label = el("span");
+    status.replaceChildren(el("div", { class: "spinner", style: "margin: 0 auto 6px" }), label);
+    const say = (t) => (label.textContent = t);
+    try {
+      await ensureCamera(say);
+      await ensureModels(pack, say);
+    } catch (err) {
+      console.error(err);
+      overlay.classList.add("error");
+      overlay.querySelector("p").textContent = err && err.name === "NotSupported" ? err.message : cameraErrorMessage(err);
+      startBtn.hidden = false;
+      startBtn.lastChild.textContent = "Try again";
+      setStatus("");
+      return;
+    }
+    if (!active || active.pack !== pack) return;
+    overlay.remove();
+    camPane.prepend(engine.frame);
+    startLoop();
+  };
+  startBtn.addEventListener("click", go);
+  // once the camera is on, switching cams doesn't need another click
+  if (engine.stream) go();
+  else
+    cameraAlreadyAllowed().then((ok) => {
+      if (ok && active && active.pack === pack && !engine.stream) go();
+    });
+}
+
+function startLoop() {
+  if (engine.running) return;
+  engine.running = true;
+  engine.lastVideoTime = -1;
+  requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  engine.running = false;
+  active = null;
+}
+
+// ---------------------------------------------------------------- router
+function route() {
+  const id = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  if (!id) {
+    const last = store.get("lastCam");
+    location.replace(last && CAMS.some((c) => c.id === last) ? `#/${last}` : "#/home");
+    return;
+  }
+  const pack = CAMS.find((c) => c.id === id);
+  if (pack) {
+    if (active && active.pack !== pack) engine.running = false;
+    renderCam(pack);
+    return;
+  }
+  const soon = COMING_SOON.find((c) => c.id === id);
+  if (soon) return renderGallery(soon);
+  renderHome();
+}
+
+buildNav();
+mountCredits();
+window.addEventListener("hashchange", route);
+route();
+
+// handy in the console / for tests: __mch.force("spinCat") shows a meme
+window.__mch = {
+  engine,
+  get active() {
+    return active;
+  },
+  force: (gesture) => showGesture(gesture),
+};

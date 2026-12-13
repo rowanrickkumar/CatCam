@@ -1,11 +1,13 @@
-// Pack registry. Add a pack by creating packs/<id>.js with the default export
-// shape documented in SPEC.md ("Pack shape"), importing it below, then listing
-// it in CAMS (or COMING_SOON while the content/assets are still missing).
-// Keep every gesture key present in memes, stickers, fx and guide.
-
+// The cam this site ships. One detector, one set of memes.
+//
+// To add a second cam later:
+//   1. copy its images into assets/<id>/ and add them to assets/manifest.json
+//   2. write packs/<id>.js exporting { id, name, needs, memes, guide, createDetector }
+//   3. import it here and add it to CAMS
 import cat from "./cat.js";
-import dog from "./dog.js";
-import hamster from "./hamster.js";
 
-export const CAMS = [cat, dog, hamster];
+export const CAMS = [cat];
+
+// Pics that exist without a detector yet. Section stays empty so the home page
+// only ever offers cams that actually work.
 export const COMING_SOON = [];

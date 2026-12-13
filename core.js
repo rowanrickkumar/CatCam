@@ -1,294 +1,162 @@
-/**
- * core.js — pure math and hand/face feature extraction.
- *
- * DOM-free and dependency-free so that it can be imported by the browser
- * bundle and by `node --test` alike. Every function here is a leaf: no
- * globals are mutated, no inputs are mutated.
- *
- * Point convention: plain `{x, y, z}` objects with z optional. MediaPipe
- * normalized landmarks already look like this; `pt()` copies them so callers
- * never hand us a live result object we might accidentally hold on to.
- */
+// Pure helpers shared by every cam pack. Nothing here touches the DOM or
+// MediaPipe, so the packs (and tests/) can import it under Node too.
+//
+// Every formula is a straight port of the numpy code in the desktop
+// Python cams, so thresholds tuned there keep meaning the same thing here.
 
-const RAD2DEG = 180 / Math.PI;
-const DEG2RAD = Math.PI / 180;
-
-/** Landmark indices for the four non-thumb fingers: [mcp, pip, tip]. */
-const FINGERS = {
-  index: [5, 6, 8],
-  middle: [9, 10, 12],
-  ring: [13, 14, 16],
-  pinky: [17, 18, 20],
-};
-
-/** A finger bent more than this at the PIP is considered curled. */
-const EXTENDED_MAX_ANGLE = 45;
-
-// ---------------------------------------------------------------------------
-// vector helpers
-// ---------------------------------------------------------------------------
-
-/** Copy a landmark (or point) into a plain `{x, y, z}` object. */
+// ---- vectors / geometry ---------------------------------------------------
 export function pt(lm) {
-  return { x: lm.x, y: lm.y, z: lm.z ?? 0 };
+  return { x: lm.x, y: lm.y, z: lm.z || 0 };
 }
 
-/** a + b */
 export function add(a, b) {
-  return { x: a.x + b.x, y: a.y + b.y, z: (a.z ?? 0) + (b.z ?? 0) };
+  return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
 }
 
-/** a - b */
 export function sub(a, b) {
-  return { x: a.x - b.x, y: a.y - b.y, z: (a.z ?? 0) - (b.z ?? 0) };
+  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
 
-/** a * k */
 export function scale(a, k) {
-  return { x: a.x * k, y: a.y * k, z: (a.z ?? 0) * k };
+  return { x: a.x * k, y: a.y * k, z: a.z * k };
 }
 
-/** Midpoint of a and b. */
 export function mid(a, b) {
-  return {
-    x: (a.x + b.x) / 2,
-    y: (a.y + b.y) / 2,
-    z: ((a.z ?? 0) + (b.z ?? 0)) / 2,
-  };
+  return scale(add(a, b), 0.5);
 }
 
-/** Euclidean distance in 3D. */
+/** 3D distance - numpy.linalg.norm(a - b) on (x, y, z). */
 export function dist(a, b) {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  const dz = (a.z ?? 0) - (b.z ?? 0);
-  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 }
 
-/**
- * Distance in the image plane only. Depth from MediaPipe is relative to the
- * wrist and much noisier than x/y, so ratio-based gesture tests use this.
- */
+/** 2D distance on (x, y) only - hamster's main.py measures this way. */
 export function dist2(a, b) {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return Math.sqrt(dx * dx + dy * dy);
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/**
- * Angle between two vectors in degrees, 0..180.
- * A zero-length vector has no direction, so it is reported as 180° — the
- * conservative answer for "is this joint bent?" checks.
- */
 export function angleDeg(v1, v2) {
-  const l1 = Math.hypot(v1.x, v1.y, v1.z ?? 0);
-  const l2 = Math.hypot(v2.x, v2.y, v2.z ?? 0);
-  if (l1 === 0 || l2 === 0) return 180;
-  const dot = v1.x * v2.x + v1.y * v2.y + (v1.z ?? 0) * (v2.z ?? 0);
-  // Clamp before acos: floating point can push |cos| a hair past 1.
-  const cos = clamp(dot / (l1 * l2), -1, 1);
-  return Math.acos(cos) * RAD2DEG;
+  const m1 = Math.hypot(v1.x, v1.y, v1.z);
+  const m2 = Math.hypot(v2.x, v2.y, v2.z);
+  if (m1 < 1e-9 || m2 < 1e-9) return 180;
+  const c = Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y + v1.z * v2.z) / (m1 * m2)));
+  return (Math.acos(c) * 180) / Math.PI;
 }
 
-// ---------------------------------------------------------------------------
-// hand features
-// ---------------------------------------------------------------------------
-
-/**
- * Is one finger extended, judged by the bone angle at its PIP joint?
- *
- * The two bones meeting at the PIP are (PIP -> MCP) and (PIP -> TIP). For a
- * straight finger those point in opposite directions, so `angleDeg` reports
- * ~180°; a folded finger swings the distal bone back alongside the proximal
- * one and the raw angle collapses toward 0°. The meaningful quantity is
- * therefore the *bend* — how far the joint departs from straight — and a
- * finger counts as extended when that bend is under 45°.
- *
- * This is invariant to palm rotation and hand size, unlike a tip-to-wrist
- * distance test, which is why packs use it.
- */
+/** finger_extended(): PIP->TIP bone roughly in line with MCP->PIP bone. */
 export function fingerExtended(pts, mcp, pip, tip) {
-  const a = pts[mcp];
-  const b = pts[pip];
-  const c = pts[tip];
-  if (!a || !b || !c) return false;
-  const bend = 180 - angleDeg(sub(a, b), sub(c, b));
-  return bend < EXTENDED_MAX_ANGLE;
+  return angleDeg(sub(pts[pip], pts[mcp]), sub(pts[tip], pts[pip])) < 45;
 }
 
-/** MediaPipe landmark array -> fresh `[{x,y,z}]`. Accepts points too. */
 export function handPoints(landmarks) {
-  const out = [];
-  if (!landmarks) return out;
-  for (let i = 0; i < landmarks.length; i++) out.push(pt(landmarks[i]));
-  return out;
+  return landmarks.map(pt);
 }
 
-/**
- * Per-finger up/down state from 21 hand landmarks.
- * `curledCount` counts the four fingers that are NOT extended (thumb excluded,
- * it has no reliable PIP test at this landmark layout).
- */
+/** The finger-straightness reading every Python cam starts from. */
 export function fingerStates(pts) {
-  const state = {
-    indexUp: false,
-    middleUp: false,
-    ringUp: false,
-    pinkyUp: false,
-    curledCount: 0,
-  };
-  if (!pts || pts.length < 21) {
-    // Degenerate input: nothing usable, report the closed hand rather than
-    // throwing inside a per-frame loop.
-    state.curledCount = 4;
-    return state;
-  }
-  state.indexUp = fingerExtended(pts, ...FINGERS.index);
-  state.middleUp = fingerExtended(pts, ...FINGERS.middle);
-  state.ringUp = fingerExtended(pts, ...FINGERS.ring);
-  state.pinkyUp = fingerExtended(pts, ...FINGERS.pinky);
-  state.curledCount =
-    (state.indexUp ? 0 : 1) +
-    (state.middleUp ? 0 : 1) +
-    (state.ringUp ? 0 : 1) +
-    (state.pinkyUp ? 0 : 1);
-  return state;
+  const indexUp = fingerExtended(pts, 5, 6, 8);
+  const middleUp = fingerExtended(pts, 9, 10, 12);
+  const ringUp = fingerExtended(pts, 13, 14, 16);
+  const pinkyUp = fingerExtended(pts, 17, 18, 20);
+  const curledCount = [indexUp, middleUp, ringUp, pinkyUp].filter((v) => !v).length;
+  return { indexUp, middleUp, ringUp, pinkyUp, curledCount };
 }
 
-/**
- * "Pointing" pose: index up, middle/ring/pinky down.
- * Accepts raw landmarks, `handPoints()` output, or an object carrying either
- * under `.landmarks` / `.pts` so packs can pass whatever they already hold.
- */
 export function indexOnly(h) {
-  if (!h) return false;
-  const pts = Array.isArray(h)
-    ? handPoints(h)
-    : handPoints(h.pts || h.landmarks || []);
-  const s = fingerStates(pts);
-  return s.indexUp && !s.middleUp && !s.ringUp && !s.pinkyUp;
+  return h.indexUp && !h.middleUp && !h.ringUp && !h.pinkyUp;
 }
 
-// ---------------------------------------------------------------------------
-// 4x4 matrix access (MediaPipe facial transformation matrices)
-// ---------------------------------------------------------------------------
-
-/**
- * Read one element of a packed 4x4 matrix.
- * MediaPipe ships the data column-major: element (row, col) lives at
- * `col * rows + row`, NOT at `row * cols + col`.
- */
+// ---- face transformation matrix -------------------------------------------
+// MediaPipe hands JS the 4x4 matrix as raw packed data in COLUMN-major order
+// (the protobuf MatrixData default). The Python tasks API transposes that
+// back into a normal row-major numpy array (matrix_c.py: to_numpy), so the
+// Python r[row, col] is data[col * rows + row] here.
 export function rot(matrix, row, col) {
-  const data = matrix && matrix.data;
-  if (!data) return NaN;
   const rows = matrix.rows || 4;
-  const cols = matrix.cols || 4;
-  if (row < 0 || col < 0 || row >= rows || col >= cols) return NaN;
-  const i = col * rows + row;
-  return i < data.length ? data[i] : NaN;
+  return matrix.data[col * rows + row];
 }
 
-// Short local alias used by the decomposition helpers below.
-const r = (m, row, col) => rot(m, row, col);
-
-/** Yaw in degrees about the world Y axis, atan2(-r20, hypot(r00, r10)). */
+/** yaw_from_transform_matrix() - atan2(-r20, hypot(r00, r10)). */
 export function yawFromMatrix(m) {
-  const sy = Math.hypot(r(m, 0, 0), r(m, 1, 0));
-  return Math.atan2(-r(m, 2, 0), sy) * RAD2DEG;
+  const sy = Math.hypot(rot(m, 0, 0), rot(m, 1, 0));
+  if (sy < 1e-6) return 0;
+  return (Math.atan2(-rot(m, 2, 0), sy) * 180) / Math.PI;
 }
 
-/** Pitch in degrees, atan2(r21, r22). */
-export function pitchFromMatrix(m) {
-  return Math.atan2(r(m, 2, 1), r(m, 2, 2)) * RAD2DEG;
-}
-
-/** Roll in degrees, atan2(r10, r00). */
+/** Head roll (ear toward shoulder), degrees - atan2(r10, r00). */
 export function rollFromMatrix(m) {
-  return Math.atan2(r(m, 1, 0), r(m, 0, 0)) * RAD2DEG;
+  return (Math.atan2(rot(m, 1, 0), rot(m, 0, 0)) * 180) / Math.PI;
 }
 
-/**
- * Pitch and yaw together, gimbal-safe.
- *
- * The plain decomposition divides by cos(pitch); when that reaches zero
- * (|pitch| = 90°) yaw is still well defined by sign but pitch collapses into
- * a 0/0. In that degenerate band we hand the coupled pitch+roll to pitch
- * using the (r11, r12) pair instead, which stays finite. Yaw keeps its
- * atan2(-r20, ~0) value, i.e. +/-90°.
- */
+/** Median of the values (numpy.median). */
+export function medianOf(values) {
+  if (!values.length) return 0;
+  const s = [...values].sort((a, b) => a - b);
+  return s[s.length >> 1];
+}
+
+/** Meowmeow's pitch_from_transform_matrix() - atan2(r21, r22), no sy branch. */
+export function pitchFromMatrix(m) {
+  return (Math.atan2(rot(m, 2, 1), rot(m, 2, 2)) * 180) / Math.PI;
+}
+
+/** Jigglypuff's pitch_yaw_from_transform_matrix() (with the gimbal branch). */
 export function pitchYawFromMatrix(m) {
-  const sy = Math.hypot(r(m, 0, 0), r(m, 1, 0));
-  const yaw = Math.atan2(-r(m, 2, 0), sy) * RAD2DEG;
-  if (sy < 1e-6) {
-    return { pitch: Math.atan2(-r(m, 1, 2), r(m, 1, 1)) * RAD2DEG, yaw };
-  }
-  return { pitch: Math.atan2(r(m, 2, 1), r(m, 2, 2)) * RAD2DEG, yaw };
+  const sy = Math.hypot(rot(m, 0, 0), rot(m, 1, 0));
+  let pitch;
+  if (sy < 1e-6) pitch = Math.atan2(-rot(m, 1, 2), rot(m, 1, 1));
+  else pitch = Math.atan2(rot(m, 2, 1), rot(m, 2, 2));
+  const yaw = Math.atan2(-rot(m, 2, 0), sy);
+  return { pitch: (pitch * 180) / Math.PI, yaw: (yaw * 180) / Math.PI };
 }
 
-/**
- * Yaw via asin(r02) in degrees. Cheaper than atan2 and symmetric about 0,
- * but only defined for |yaw| <= 90°; the clamp keeps rounding noise from
- * producing NaN.
- */
+/** Hamster's head_yaw_degrees() - asin(r02). */
 export function asinYawFromMatrix(m) {
-  return Math.asin(clamp(r(m, 0, 2), -1, 1)) * RAD2DEG;
+  const r02 = Math.max(-1, Math.min(1, rot(m, 0, 2)));
+  return (Math.asin(r02) * 180) / Math.PI;
 }
 
-// ---------------------------------------------------------------------------
-// statistics
-// ---------------------------------------------------------------------------
-
-/**
- * Percentile with numpy's default ("linear") interpolation.
- *
- * `q` is a fraction in [0, 1]; values above 1 are read as 0..100 percent so
- * that both calling styles stay correct. The input is copied, never sorted
- * in place — packs pass in arrays they reuse every frame.
- */
+// ---- misc numeric -----------------------------------------------------------
+/** numpy.percentile with the default linear interpolation. */
 export function percentile(values, q) {
-  if (!values || values.length === 0) return NaN;
-  let t = Number(q);
-  if (!Number.isFinite(t)) return NaN;
-  if (t > 1) t /= 100;
-  t = clamp(t, 0, 1);
-
-  const sorted = Array.from(values, Number).sort((a, b) => a - b);
-  const pos = t * (sorted.length - 1);
+  const s = [...values].sort((a, b) => a - b);
+  if (s.length === 0) return 0;
+  const pos = ((s.length - 1) * q) / 100;
   const lo = Math.floor(pos);
   const hi = Math.ceil(pos);
-  if (lo === hi) return sorted[lo];
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
 }
 
-/** Median of the finite values. Ignores non-numbers and NaN/Infinity. */
 export function median(values) {
-  if (!values || values.length === 0) return NaN;
-  const finite = Array.from(values, Number).filter(Number.isFinite);
-  if (finite.length === 0) return NaN;
-  return percentile(finite, 0.5);
+  return percentile(values, 50);
 }
 
-/** Alias kept because packs were written against both names. */
-export const medianOf = median;
-
-/** Clamp v into [lo, hi]. */
-export function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-// ---------------------------------------------------------------------------
-// display formatting (used by pack debug() lines)
-// ---------------------------------------------------------------------------
+function labF(t) {
+  return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+}
 
-/** Fixed-point formatting; non-numbers fall through as their String() form. */
+/**
+ * The 'a' channel OpenCV's cv2.COLOR_BGR2LAB gives an 8-bit pixel:
+ * sRGB -> linear -> XYZ (D65) -> a = 500 * (f(X/Xn) - f(Y)), stored +128.
+ */
+export function labA8(r, g, b) {
+  const R = srgbToLinear(r / 255);
+  const G = srgbToLinear(g / 255);
+  const B = srgbToLinear(b / 255);
+  const X = (0.412453 * R + 0.35758 * G + 0.180423 * B) / 0.950456;
+  const Y = 0.212671 * R + 0.71516 * G + 0.072169 * B;
+  const a = 500 * (labF(X) - labF(Y)) + 128;
+  return Math.round(Math.min(255, Math.max(0, a)));
+}
+
 export function fmt(v, digits = 2) {
-  if (typeof v !== "number" || !Number.isFinite(v)) return String(v);
-  return v.toFixed(digits);
+  return typeof v === "number" ? v.toFixed(digits) : String(v);
 }
 
-/** Like fmt(), with an explicit "+" on positive numbers. */
 export function signed(v, digits = 1) {
-  if (typeof v !== "number" || !Number.isFinite(v)) return String(v);
-  const s = v.toFixed(digits);
-  return v > 0 ? "+" + s : s;
+  return (v >= 0 ? "+" : "") + v.toFixed(digits);
 }

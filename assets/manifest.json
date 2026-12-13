@@ -1,23 +1,25 @@
 {
-  "cat": [
-    "cat-poker.svg",
-    "cat-shock.svg",
-    "cat-smug.svg",
-    "cat-happy.svg",
-    "cat-sad.svg"
-  ],
-  "dog": [
-    "dog-poker.svg",
-    "dog-shock.svg",
-    "dog-smug.svg",
-    "dog-happy.svg",
-    "dog-sad.svg"
-  ],
-  "hamster": [
-    "ham-poker.svg",
-    "ham-shock.svg",
-    "ham-smug.svg",
-    "ham-happy.svg",
-    "ham-sad.svg"
-  ]
+ "cat": [
+  "cat.jpg",
+  "crashout cat .jpg",
+  "fingers together muehehe .jpg",
+  "hand cover face .jpg",
+  "hand stretched out, palm facing up .jpg",
+  "huh.png",
+  "laugh and point .jpg",
+  "pokercat.jpg",
+  "profcat.jpg",
+  "professorcat.jpg",
+  "punchcat.jpg",
+  "shhcat.jpg",
+  "side eye cat.jpg",
+  "side eye.png",
+  "spin cat.mp4",
+  "spin cat.poster.jpg",
+  "two hands on head .jpg",
+  "two palms up.mp4",
+  "two palms up.poster.jpg",
+  "uwucat.jpg",
+  "uwucatt.jpg"
+ ]
 }

@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Meme Cam">
-  <rect width="64" height="64" rx="16" fill="#16130f"/>
-  <g fill="#e0803a">
-    <rect x="13" y="34" width="7" height="14" rx="3.5" transform="rotate(-34 16.5 41)"/>
-    <rect x="21" y="27" width="22" height="20" rx="8"/>
-    <rect x="22.2" y="16" width="5.2" height="18" rx="2.6"/>
-    <rect x="29.4" y="13" width="5.2" height="21" rx="2.6"/>
-    <rect x="36.6" y="16" width="5.2" height="18" rx="2.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <rect width="400" height="400" rx="92" fill="#fff"/>
+  <!-- traced from catherinee.md's cat doodle -->
+  <g fill="none" stroke="#111" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" transform="translate(10 -6)">
+    <path d="M100 152 L108 104 L150 128"/>
+    <path d="M244 128 L290 116 L292 160"/>
+    <ellipse cx="190" cy="218" rx="132" ry="96"/>
+    <path d="M104 183 L160 190"/>
+    <path d="M236 187 L288 187"/>
+    <path d="M168 268 L198 214 L234 266"/>
   </g>
 </svg>
