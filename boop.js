@@ -16,13 +16,14 @@ const NOSE = { x: 49.8, y: 45.8 };
 const HINT_DELAY = 900; // first idle play, ms after mount
 const HINT_EVERY = 3600; // then one every 3.6 s
 const HINT_PLAYS = 4; // stop hinting after four plays
+const HINT_FLIGHT_MS = 2000; // keep .is-hinting for one full flight
 const BOOP_DELAY = 180; // let the tap land before the wipe starts
 
 // Static art only (never user data). The fingertip is the point (0, 0) of the
-// viewBox, so the percentage translate boop.css uses puts the tip, not the SVG
-// box, on the nose. Line-art hand: index finger out, three curled fingers, thumb.
+// viewBox; boop.css makes the frame-sized .boop-hand box's top-left the tip, so
+// the percentage translate lands the tip, not the box, on the nose.
 const HAND_SVG = [
-  '<svg viewBox="0 0 64 64" class="boop-hand-svg" aria-hidden="true" focusable="false">',
+  '<svg viewBox="0 0 64 64" class="boop-hand-svg" aria-hidden="true" focusable="false" overflow="visible">',
   // A mitten-glove silhouette: outstretched index finger, thumb tucked under it,
   // rounded fist and a cuff line. The tip is the path's first point, (0, 0).
   '<path d="M0 0C8 3 15.5 7.5 22 11c4.5 2.5 5 9 4 14 6-3 13-1 16 3.5 4 4.5 6.5 11.5 4 21.5L32 60c-3-3-5.5-7-8-11.5-5-3.5-8-9.5-6.5-15 1-4.5 4-6 6-4 1.5 1.5 2 3.5 2 5.5 1-4 1.5-8 0-10-8.5-4-17.5-13-25.5-25Z"/>',
@@ -125,7 +126,8 @@ export function mountBoop(host, opts) {
 
   if (reduce) {
     // No flight and no idle loop: park the hand on the nose from the start.
-    // The remaining centring transform is left to boop.css's base rule.
+    // The frame-sized box's top-left is the fingertip, so left/top is enough;
+    // animation: none keeps it parked even if the media query is missed.
     hand.style.left = "var(--boop-x)";
     hand.style.top = "var(--boop-y)";
     hand.style.animation = "none";
@@ -134,15 +136,22 @@ export function mountBoop(host, opts) {
 
   // -------------------------------------------------------------- animation
 
-  // Remove + re-add so a completed CSS animation starts again from frame 0.
-  // Reading offsetWidth flushes style synchronously; no frame timers involved.
-  function replay() {
-    root.classList.remove("is-booping");
+  // boop.css only restarts an animation when its name changes, so the hint
+  // swap (.is-looping) and the tap swap (.is-booping) each remove, flush and
+  // re-add their class. Reading offsetWidth flushes style synchronously; no
+  // frame timers involved.
+  function restartClass(className) {
+    root.classList.remove(className);
     void root.offsetWidth;
-    root.classList.add("is-booping");
+    root.classList.add(className);
   }
 
   function stopHint() {
+    if (hintOffTimer !== null) {
+      clearTimeout(hintOffTimer);
+      hintOffTimer = null;
+    }
+    root.classList.remove("is-hinting");
     if (firstTimer !== null) {
       clearTimeout(firstTimer);
       firstTimer = null;
@@ -153,13 +162,20 @@ export function mountBoop(host, opts) {
     }
   }
 
+  let hintOffTimer = null;
+
   function hintPlay() {
     if (destroyed || done) {
       stopHint();
       return;
     }
     plays += 1;
-    replay();
+    restartClass("is-hinting");
+    if (hintOffTimer !== null) clearTimeout(hintOffTimer);
+    hintOffTimer = setTimeout(() => {
+      hintOffTimer = null;
+      root.classList.remove("is-hinting");
+    }, HINT_FLIGHT_MS);
     if (plays >= HINT_PLAYS) stopHint();
   }
 
@@ -193,7 +209,8 @@ export function mountBoop(host, opts) {
       return;
     }
 
-    replay();
+    root.classList.remove("is-hinting");
+    restartClass("is-booping");
     boopTimer = setTimeout(() => {
       boopTimer = null;
       fire();
@@ -237,7 +254,7 @@ export function mountBoop(host, opts) {
     if (reduce) {
       root.classList.add("is-booping");
     } else {
-      replay();
+      restartClass("is-booping");
     }
   }
 

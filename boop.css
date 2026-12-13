@@ -107,7 +107,13 @@
   pointer-events: none;
   transform-origin: 0 0;
   transform: translate(0, 0) rotate(-18deg);
-  animation: boop-fly 2s var(--ease) infinite;
+  /* parked off-frame; boop.js decides when it flies (hint or activation) */
+  animation: none;
+}
+
+.boop.is-hinting .boop-hand,
+.boop.is-booping .boop-hand {
+  animation: boop-fly 2s var(--ease) 1 both;
 }
 
 .boop .boop-hand-svg {
@@ -341,7 +347,7 @@
    restart. Keep each -loop set in sync with its base. */
 
 .boop.is-looping .boop-hand {
-  animation-name: boop-fly-loop;
+  animation: boop-fly-loop 2s var(--ease) 1 both;
 }
 
 .boop.is-looping .boop-halo {

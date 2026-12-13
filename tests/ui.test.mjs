@@ -65,7 +65,7 @@ test("audio is wired to gestures and skipped for the waiting cat", async () => {
 
 test("every module the app imports exists", async () => {
   const js = await read("app.js");
-  const imports = [...js.matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]);
+  const imports = [...js.matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1].split("?")[0]);
   for (const file of imports) {
     assert.ok(await exists(file), `${file} exists`);
   }
