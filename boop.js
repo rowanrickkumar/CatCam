@@ -71,6 +71,7 @@ export function mountBoop(host, opts) {
   let plays = 0;
   let firstTimer = null;
   let hintTimer = null;
+  let hintOffTimer = null;
   let boopTimer = null;
 
   // ---------------------------------------------------------------- structure
@@ -136,22 +137,18 @@ export function mountBoop(host, opts) {
 
   // -------------------------------------------------------------- animation
 
-  // boop.css only restarts an animation when its name changes, so the hint
-  // swap (.is-looping) and the tap swap (.is-booping) each remove, flush and
-  // re-add their class. Reading offsetWidth flushes style synchronously; no
-  // frame timers involved.
+  // While .is-hinting / .is-booping is present boop.css runs one 2 s flight.
+  // Removing the class, flushing style and re-adding it restarts that flight
+  // from frame 0; reading offsetWidth flushes synchronously, with no frame
+  // timers.
   function restartClass(className) {
     root.classList.remove(className);
     void root.offsetWidth;
     root.classList.add(className);
   }
 
-  function stopHint() {
-    if (hintOffTimer !== null) {
-      clearTimeout(hintOffTimer);
-      hintOffTimer = null;
-    }
-    root.classList.remove("is-hinting");
+  // Stop scheduling new hint flights without cutting short the one in flight.
+  function stopScheduling() {
     if (firstTimer !== null) {
       clearTimeout(firstTimer);
       firstTimer = null;
@@ -162,7 +159,14 @@ export function mountBoop(host, opts) {
     }
   }
 
-  let hintOffTimer = null;
+  function stopHint() {
+    stopScheduling();
+    if (hintOffTimer !== null) {
+      clearTimeout(hintOffTimer);
+      hintOffTimer = null;
+    }
+    root.classList.remove("is-hinting");
+  }
 
   function hintPlay() {
     if (destroyed || done) {
@@ -176,7 +180,8 @@ export function mountBoop(host, opts) {
       hintOffTimer = null;
       root.classList.remove("is-hinting");
     }, HINT_FLIGHT_MS);
-    if (plays >= HINT_PLAYS) stopHint();
+    // The fourth flight still gets to finish; only future plays stop.
+    if (plays >= HINT_PLAYS) stopScheduling();
   }
 
   function startHint() {

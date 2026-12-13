@@ -6,7 +6,7 @@ import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
 import { renderLanding } from "./landing.js?v=2";
-import { mountBoop } from "./boop.js?v=2";
+import { mountBoop } from "./boop.js?v=3";
 import { createMemeAudio } from "./audio.js?v=2";
 import { SOUNDS } from "./sounds.js?v=2";
 
