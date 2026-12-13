@@ -18,7 +18,7 @@
   <rect width="800" height="1000" fill="url(#bg)"/>
   <ellipse cx="400" cy="1040" rx="470" ry="270" fill="#3d3a36"/>
   <ellipse cx="400" cy="1010" rx="300" ry="150" fill="#000" opacity=".14" filter="url(#soft)"/>
-  <g transform="rotate(-4 400 540)">
+  <g transform="translate(400 540) rotate(-4) scale(1.1) translate(-400 -540)">
     
     <g transform="rotate(-4 250 330)">
       <path d="M196 356 L246 150 L352 300 Z" fill="#b89a76"/>

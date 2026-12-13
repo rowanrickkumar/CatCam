@@ -18,15 +18,15 @@
   <rect width="800" height="1000" fill="url(#bg)"/>
   <ellipse cx="400" cy="1040" rx="470" ry="270" fill="#4a4238"/>
   <ellipse cx="400" cy="1010" rx="300" ry="150" fill="#000" opacity=".14" filter="url(#soft)"/>
-  <g transform="rotate(0 400 540)">
+  <g transform="translate(400 540) rotate(0) scale(1.1) translate(-400 -540)">
     
-    <g transform="rotate(22 236 330)">
-      <ellipse cx="196" cy="392" rx="66" ry="128" fill="#b2926d"/>
-      <ellipse cx="196" cy="392" rx="44" ry="100" fill="#cdb08c" opacity=".7"/>
+    <g transform="rotate(30 236 330)">
+      <ellipse cx="188" cy="420" rx="60" ry="150" fill="#b2926d"/>
+      <ellipse cx="188" cy="428" rx="38" ry="118" fill="#cdb08c" opacity=".55"/>
     </g>
-    <g transform="rotate(-22 564 330)">
-      <ellipse cx="604" cy="392" rx="66" ry="128" fill="#b2926d"/>
-      <ellipse cx="604" cy="392" rx="44" ry="100" fill="#cdb08c" opacity=".7"/>
+    <g transform="rotate(-30 564 330)">
+      <ellipse cx="612" cy="420" rx="60" ry="150" fill="#b2926d"/>
+      <ellipse cx="612" cy="428" rx="38" ry="118" fill="#cdb08c" opacity=".55"/>
     </g>
     <ellipse cx="400" cy="486" rx="244" ry="216" fill="#cdb08c"/>
     <ellipse cx="400" cy="512" rx="196" ry="176" fill="#efe2cd" opacity=".28"/>

@@ -37,6 +37,36 @@ function split(w, h, splitX = 80) {
   return frame;
 }
 
+/** Smooth (band-limited) texture: lets bilinear subpixel shifts be exact. */
+function smooth(w, h) {
+  const frame = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      frame[y * w + x] =
+        110 + 55 * Math.sin(0.17 * x + 0.3) + 25 * Math.sin(0.055 * x + 1.7);
+    }
+  }
+  return frame;
+}
+
+/** cur(x) = prev(x - shift), sampled bilinearly. */
+function shifted(frame, w, h, shift) {
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const t = x - shift;
+      const i = Math.floor(t);
+      const a = t - i;
+      const x0 = Math.max(0, Math.min(w - 1, i));
+      const x1 = Math.max(0, Math.min(w - 1, i + 1));
+      const v0 = frame[y * w + x0];
+      const v1 = frame[y * w + x1];
+      out[y * w + x] = v0 + (v1 - v0) * a;
+    }
+  }
+  return out;
+}
+
 test("constants match the 160x90 processing frame", () => {
   assert.equal(FLOW_W, 160);
   assert.equal(FLOW_H, 90);
@@ -48,7 +78,7 @@ test("toGray uses OpenCV BGR2GRAY weights on RGBA input", () => {
   assert.equal(gray.length, 2);
   assert.ok(Math.abs(gray[0] - (0.299 * 10 + 0.587 * 20 + 0.114 * 30)) < 1e-4);
   assert.ok(Math.abs(gray[1] - (0.299 * 200 + 0.587 * 100 + 0.114 * 50)) < 1e-4);
-  assert.equal(gray[0], 18.15);
+  assert.ok(Math.abs(gray[0] - 18.15) < 1e-4);
 });
 
 test("toGray can write into a caller-owned buffer", () => {
@@ -86,6 +116,14 @@ test("a 2px leftward pan is coherent too (sign is not the signal)", () => {
   const cur = texture(W, H, -2);
   const { magnitude, coherence } = flowSignal(prev, cur, W, H);
   assert.ok(Math.abs(magnitude - 2) < 0.35, `magnitude ${magnitude}`);
+  assert.ok(coherence > 0.95, `coherence ${coherence}`);
+});
+
+test("subpixel parabola recovers a 1.5px pan", () => {
+  const prev = smooth(W, H);
+  const cur = shifted(prev, W, H, 1.5);
+  const { magnitude, coherence } = flowSignal(prev, cur, W, H);
+  assert.ok(Math.abs(magnitude - 1.5) < 0.1, `magnitude ${magnitude}`);
   assert.ok(coherence > 0.95, `coherence ${coherence}`);
 });
 

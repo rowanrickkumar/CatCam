@@ -123,10 +123,10 @@ export function flowSignal(prev, cur, w, h) {
       }
       measured[i] = 1;
 
-      const dxMin = Math.max(-SEARCH_X, -x0);
-      const dxMax = Math.min(SEARCH_X, w - BLOCK - x0);
-      const dyMin = Math.max(-SEARCH_Y, -y0);
-      const dyMax = Math.min(SEARCH_Y, h - BLOCK - y0);
+      const dxMin = -SEARCH_X;
+      const dxMax = SEARCH_X;
+      const dyMin = -SEARCH_Y;
+      const dyMax = SEARCH_Y;
 
       let bestDx = 0;
       let bestDy = 0;
@@ -135,7 +135,7 @@ export function flowSignal(prev, cur, w, h) {
         const yBias = ZERO_BIAS * (dy < 0 ? -dy : dy);
         for (let dx = dxMin; dx <= dxMax; dx++) {
           const cost =
-            blockCost(prev, cur, w, x0, y0, dx, dy, best) +
+            blockCost(prev, cur, w, h, x0, y0, dx, dy, best) +
             ZERO_BIAS * (dx < 0 ? -dx : dx) +
             yBias;
           if (cost < best) {
@@ -147,21 +147,53 @@ export function flowSignal(prev, cur, w, h) {
       }
 
       // 2. Subpixel refinement along x only; the spin is a horizontal sweep.
-      const sCenter = blockCost(prev, cur, w, x0, y0, bestDx, bestDy, Infinity);
-      const sMinus =
-        bestDx > dxMin
-          ? blockCost(prev, cur, w, x0, y0, bestDx - 1, bestDy, Infinity)
-          : sCenter;
-      const sPlus =
-        bestDx < dxMax
-          ? blockCost(prev, cur, w, x0, y0, bestDx + 1, bestDy, Infinity)
-          : sCenter;
-      const denom = sMinus - 2 * sCenter + sPlus;
+      //    Skipped at an exact match so two identical frames report zero
+      //    instead of fitting the noise in the neighbouring SAD values.
+      const sCenter = blockCost(
+        prev,
+        cur,
+        w,
+        h,
+        x0,
+        y0,
+        bestDx,
+        bestDy,
+        Infinity,
+      );
       let offset = 0;
-      if (denom > 1e-6) {
-        offset = (0.5 * (sMinus - sPlus)) / denom;
-        if (offset > 0.5) offset = 0.5;
-        else if (offset < -0.5) offset = -0.5;
+      if (
+        sCenter > 1e-9 &&
+        bestDx > dxMin &&
+        bestDx < dxMax
+      ) {
+        const sMinus = blockCost(
+          prev,
+          cur,
+          w,
+          h,
+          x0,
+          y0,
+          bestDx - 1,
+          bestDy,
+          Infinity,
+        );
+        const sPlus = blockCost(
+          prev,
+          cur,
+          w,
+          h,
+          x0,
+          y0,
+          bestDx + 1,
+          bestDy,
+          Infinity,
+        );
+        const denom = sMinus - 2 * sCenter + sPlus;
+        if (denom > 1e-6) {
+          offset = (0.5 * (sMinus - sPlus)) / denom;
+          if (offset > 0.5) offset = 0.5;
+          else if (offset < -0.5) offset = -0.5;
+        }
       }
 
       // Match displacement is p_prev - p_cur, so negate for content motion.

@@ -18,7 +18,7 @@
   <rect width="800" height="1000" fill="url(#bg)"/>
   <ellipse cx="400" cy="1040" rx="470" ry="270" fill="#443d37"/>
   <ellipse cx="400" cy="1010" rx="300" ry="150" fill="#000" opacity=".14" filter="url(#soft)"/>
-  <g transform="rotate(-1.5 400 540)">
+  <g transform="translate(400 540) rotate(-1.5) scale(1.1) translate(-400 -540)">
     
   <circle cx="252" cy="292" r="74" fill="#d9b183"/>
   <circle cx="252" cy="292" r="44" fill="#f4e6d2" opacity=".6"/>

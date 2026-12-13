@@ -156,13 +156,13 @@ const ears = (sp, mood) => {
   }
   if (sp.ear === "dog") {
     return `
-    <g transform="rotate(${22 + rot} 236 330)">
-      <ellipse cx="196" cy="392" rx="66" ry="128" fill="${d}"/>
-      <ellipse cx="196" cy="392" rx="44" ry="100" fill="${f}" opacity=".7"/>
+    <g transform="rotate(${30 + rot} 236 330)">
+      <ellipse cx="188" cy="420" rx="60" ry="150" fill="${d}"/>
+      <ellipse cx="188" cy="428" rx="38" ry="118" fill="${f}" opacity=".55"/>
     </g>
-    <g transform="rotate(${-22 - rot} 564 330)">
-      <ellipse cx="604" cy="392" rx="66" ry="128" fill="${d}"/>
-      <ellipse cx="604" cy="392" rx="44" ry="100" fill="${f}" opacity=".7"/>
+    <g transform="rotate(${-30 - rot} 564 330)">
+      <ellipse cx="612" cy="420" rx="60" ry="150" fill="${d}"/>
+      <ellipse cx="612" cy="428" rx="38" ry="118" fill="${f}" opacity=".55"/>
     </g>`;
   }
   return `
@@ -220,7 +220,7 @@ const portrait = (species, mood) => {
   <rect width="${W}" height="${H}" fill="url(#bg)"/>
   <ellipse cx="400" cy="1040" rx="470" ry="270" fill="${sp.cloth}"/>
   <ellipse cx="400" cy="1010" rx="300" ry="150" fill="#000" opacity=".14" filter="url(#soft)"/>
-  <g transform="rotate(${m.tilt} 400 540)">
+  <g transform="translate(400 540) rotate(${m.tilt}) scale(1.1) translate(-400 -540)">
     ${ears(sp, mood)}
     <ellipse cx="400" cy="486" rx="${species === "hamster" ? 258 : 244}" ry="${species === "hamster" ? 224 : 216}" fill="${sp.fur}"/>
     <ellipse cx="400" cy="512" rx="196" ry="176" fill="${sp.furLight}" opacity=".28"/>
