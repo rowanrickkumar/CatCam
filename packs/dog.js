@@ -36,6 +36,7 @@ function blendScore(face, name) {
   const bs = face && face.blendshapes;
   if (!bs) return 0;
   let cats = bs;
+  if (!Array.isArray(cats) && Array.isArray(cats.categories)) cats = cats.categories;
   if (Array.isArray(cats) && cats[0] && cats[0].categories) cats = cats[0].categories;
   if (Array.isArray(cats) && Array.isArray(cats[0])) cats = cats[0];
   for (let i = 0; i < cats.length; i++) {
@@ -93,16 +94,16 @@ export default {
   debounce: { mode: "streak", stableFrames: 5, fallbackMs: 600 },
 
   memes: {
-    thumbsUp: ["dog-happy.png"],
-    fist: ["dog-shock.png"],
-    peace: ["dog-happy.png"],
-    pointUp: ["dog-smug.png"],
-    shhh: ["dog-smug.png"],
-    openPalm: ["dog-happy.png"],
-    twoHands: ["dog-happy.png"],
-    sideEye: ["dog-smug.png"],
-    tongueOut: ["dog-happy.png"],
-    pokerDog: ["dog-poker.png"],
+    thumbsUp: ["dog-happy.svg"],
+    fist: ["dog-shock.svg"],
+    peace: ["dog-happy.svg"],
+    pointUp: ["dog-smug.svg"],
+    shhh: ["dog-smug.svg"],
+    openPalm: ["dog-happy.svg"],
+    twoHands: ["dog-happy.svg"],
+    sideEye: ["dog-smug.svg"],
+    tongueOut: ["dog-happy.svg"],
+    pokerDog: ["dog-poker.svg"],
   },
 
   stickers: {
@@ -200,6 +201,7 @@ export default {
       d.thumbAway = thumbAway;
       d.mouthDist = tipDist;
       d.zDiff = zDiff;
+      d.faceW = fw;
 
       // Hand checks first; the face only gets a turn when no hand matches.
       if (pts) {

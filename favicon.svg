@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Meme Cam">
+  <rect width="64" height="64" rx="16" fill="#16130f"/>
+  <g fill="#e0803a">
+    <rect x="13" y="34" width="7" height="14" rx="3.5" transform="rotate(-34 16.5 41)"/>
+    <rect x="21" y="27" width="22" height="20" rx="8"/>
+    <rect x="22.2" y="16" width="5.2" height="18" rx="2.6"/>
+    <rect x="29.4" y="13" width="5.2" height="21" rx="2.6"/>
+    <rect x="36.6" y="16" width="5.2" height="18" rx="2.6"/>
+  </g>
+</svg>

@@ -48,6 +48,7 @@ function blendScore(face, name) {
   const bs = face && face.blendshapes;
   if (!bs) return 0;
   let cats = bs;
+  if (!Array.isArray(cats) && Array.isArray(cats.categories)) cats = cats.categories;
   if (Array.isArray(cats) && cats[0] && cats[0].categories) cats = cats[0].categories;
   if (Array.isArray(cats) && Array.isArray(cats[0])) cats = cats[0];
   for (let i = 0; i < cats.length; i++) {
@@ -125,16 +126,16 @@ export default {
   debounce: { mode: "vote", window: 12, majority: 7 },
 
   memes: {
-    glasses: ["ham-smug.png"],
-    thumbsUp: ["ham-happy.png"],
-    thumbsDown: ["ham-sad.png"],
-    fingerMouth: ["ham-smug.png"],
-    nerd: ["ham-smug.png"],
-    crossArms: ["ham-smug.png"],
-    bicep: ["ham-happy.png"],
-    twoHands: ["ham-happy.png"],
-    sideEye: ["ham-smug.png"],
-    pokerHam: ["ham-poker.png"],
+    glasses: ["ham-smug.svg"],
+    thumbsUp: ["ham-happy.svg"],
+    thumbsDown: ["ham-sad.svg"],
+    fingerMouth: ["ham-smug.svg"],
+    nerd: ["ham-smug.svg"],
+    crossArms: ["ham-smug.svg"],
+    bicep: ["ham-happy.svg"],
+    twoHands: ["ham-happy.svg"],
+    sideEye: ["ham-smug.svg"],
+    pokerHam: ["ham-poker.svg"],
   },
 
   stickers: {
@@ -278,7 +279,9 @@ export default {
         const thumbOut = fingerExtended(pts, 2, 3, 4);
         const fist = st.curledCount === 4;
 
+        // A closed fist is never a glasses pinch; it is handled as nerd below.
         if (
+          !fist &&
           pinch < PINCH_PALM_MAX &&
           pinchRatio < PINCH_MIDDLE_RATIO_MAX &&
           headDist < GLASSES_HEAD_DIST_FACE_W
@@ -316,7 +319,7 @@ export default {
         `pinch ${fmt(d.pinch)} (<0.50)  pinch/mid ${fmt(d.pinchRatio)} (<0.70)  eye→head ${fmt(d.headDist)} (<0.50)`,
         `thumb dy ${fmt(d.thumbDy)} (>0.35 | <-0.35)  index→mouth ${fmt(d.mouthDist)} (<0.14)  fist dx ${fmt(d.fistDx)} (0.08–0.30) dy ${fmt(d.fistDy)} (<0.15)`,
         `pose ${d.hasPose ? "yes" : "no"}  wrists ${fmt(d.crossWrist)} (<0.18)  elbow ${fmt(d.elbow)}° (<100)  wristUp ${fmt(d.wristUp)} (>0.06)  elbowOut ${fmt(d.elbowOut)} (>0.06)`,
-        `asinYaw ${signed(d.yaw)}° (>18)  hands ${d.hands}  jaw ${fmt(blendScore(S.face, "jawOpen"))}  face ${S.faceSeen ? "live" : "held"}`,
+        `asinYaw ${signed(d.yaw)}° (>18)  hands ${d.hands}  jaw ${fmt(blendScore(S.face, "jawOpen"))}  face ${S.faceSeen ? "live" : S.face ? "held" : "none"}`,
       ];
     }
 

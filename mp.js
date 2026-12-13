@@ -23,13 +23,33 @@ const MODELS = {
   pose: "models/pose_landmarker_lite.task",
 };
 
-const CONFIDENCE_DEFAULTS = {
-  minDetectionConfidence: 0.5,
-  minPresenceConfidence: 0.5,
-  minTrackingConfidence: 0.5,
+const CONFIDENCE = 0.5;
+
+// MediaPipe names the detection/presence thresholds per task family, so the
+// same 0.5 default has to be written three different ways.
+const CONFIDENCE_KEYS = {
+  hand: {
+    minDetectionConfidence: "minHandDetectionConfidence",
+    minPresenceConfidence: "minHandPresenceConfidence",
+    minTrackingConfidence: "minTrackingConfidence",
+  },
+  face: {
+    minDetectionConfidence: "minFaceDetectionConfidence",
+    minPresenceConfidence: "minFacePresenceConfidence",
+    minTrackingConfidence: "minTrackingConfidence",
+  },
+  pose: {
+    minDetectionConfidence: "minPoseDetectionConfidence",
+    minPresenceConfidence: "minPosePresenceConfidence",
+    minTrackingConfidence: "minTrackingConfidence",
+  },
 };
 
-const CONFIDENCE_KEYS = Object.keys(CONFIDENCE_DEFAULTS);
+function confidenceOptions(kind) {
+  const out = {};
+  for (const key of Object.values(CONFIDENCE_KEYS[kind])) out[key] = CONFIDENCE;
+  return out;
+}
 
 let filesetPromise = null;
 const tasks = { hand: null, face: null, pose: null };
@@ -69,7 +89,7 @@ async function createTask(kind) {
   const options = {
     baseOptions: { modelAssetPath: MODELS[kind], delegate: "GPU" },
     runningMode: "VIDEO",
-    ...CONFIDENCE_DEFAULTS,
+    ...confidenceOptions(kind),
     ...overrides[kind],
     ...shape(kind),
   };
@@ -115,32 +135,40 @@ export async function getTask(kind) {
   return p;
 }
 
-function confidencePatch(opts) {
+function confidencePatch(kind, opts) {
   const out = {};
   if (!opts) return out;
-  for (const key of CONFIDENCE_KEYS) {
-    if (opts[key] !== undefined) out[key] = opts[key];
+  const canonical = CONFIDENCE_KEYS[kind];
+  const known = Object.values(canonical);
+  // Packs may use the short spec names or MediaPipe's per-task names.
+  for (const [key, value] of Object.entries(opts)) {
+    const target = canonical[key] || key;
+    if (!known.includes(target)) continue;
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    out[target] = value;
   }
   return out;
 }
 
 /**
- * Merge confidence overrides into the defaults. Existing tasks are updated in
- * place; tasks not built yet simply pick the values up at creation time.
+ * Merge confidence overrides into the 0.5 defaults. Existing tasks are updated
+ * in place; tasks not built yet simply pick the values up at creation time.
+ * Accepts either `minDetectionConfidence` or the MediaPipe name for the task
+ * (`minHandDetectionConfidence`, `minFaceDetectionConfidence`).
  * @param {{hand?: object, face?: object}} opts
  */
 export async function applyOptions(opts) {
   if (!opts) return;
   const updates = [];
   for (const kind of ["hand", "face"]) {
-    const patch = confidencePatch(opts[kind]);
+    const patch = confidencePatch(kind, opts[kind]);
     if (!Object.keys(patch).length) continue;
     overrides[kind] = { ...overrides[kind], ...patch };
     const task = tasks[kind];
     if (task) {
       updates.push(
         task.setOptions({
-          ...CONFIDENCE_DEFAULTS,
+          ...confidenceOptions(kind),
           ...overrides[kind],
           ...shape(kind),
         }),

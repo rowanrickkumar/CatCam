@@ -53,6 +53,7 @@ function blendScore(face, name) {
   const bs = face && face.blendshapes;
   if (!bs) return 0;
   let cats = bs;
+  if (!Array.isArray(cats) && Array.isArray(cats.categories)) cats = cats.categories;
   if (Array.isArray(cats) && cats[0] && cats[0].categories) cats = cats[0].categories;
   if (Array.isArray(cats) && Array.isArray(cats[0])) cats = cats[0];
   for (let i = 0; i < cats.length; i++) {
@@ -117,22 +118,22 @@ export default {
   debounce: { mode: "streak", stableFrames: 5, fallbackMs: 600 },
 
   memes: {
-    spinCat: ["cat-shock.png"],
-    huhCat: ["cat-shock.png"],
-    sideEyeCat: ["cat-smug.png"],
-    sideEyeDownCat: ["cat-smug.png"],
-    mouthOpenCat: ["cat-happy.png"],
-    twoFingersTogether: ["cat-happy.png"],
-    twoHandsOnHead: ["cat-shock.png"],
-    crashOutCat: ["cat-sad.png"],
-    danceCat: ["cat-happy.png"],
-    fist: ["cat-shock.png"],
-    rockstar: ["cat-happy.png"],
-    shhh: ["cat-smug.png"],
-    oneFingerUp: ["cat-happy.png"],
-    handCoverFace: ["cat-shock.png"],
-    handStretchedOut: ["cat-happy.png"],
-    pokerCat: ["cat-poker.png"],
+    spinCat: ["cat-shock.svg"],
+    huhCat: ["cat-shock.svg"],
+    sideEyeCat: ["cat-smug.svg"],
+    sideEyeDownCat: ["cat-smug.svg"],
+    mouthOpenCat: ["cat-happy.svg"],
+    twoFingersTogether: ["cat-happy.svg"],
+    twoHandsOnHead: ["cat-shock.svg"],
+    crashOutCat: ["cat-sad.svg"],
+    danceCat: ["cat-happy.svg"],
+    fist: ["cat-shock.svg"],
+    rockstar: ["cat-happy.svg"],
+    shhh: ["cat-smug.svg"],
+    oneFingerUp: ["cat-happy.svg"],
+    handCoverFace: ["cat-shock.svg"],
+    handStretchedOut: ["cat-happy.svg"],
+    pokerCat: ["cat-poker.svg"],
   },
 
   stickers: {
@@ -349,7 +350,7 @@ export default {
       return [
         `yaw ${signed(d.yaw)}° (>15)  pitch ${signed(d.pitch)}° (>12)  jaw ${fmt(d.jaw)} (>0.03 / >0.50)  eyeWide ${fmt(d.eyeWide)} (>0.01)`,
         `flow mag ${fmt(d.mag)} (>0.65)  spin ${fmt(d.spin)} (>0.55)  hands ${d.hands}  curled ${d.curled}`,
-        `face ${d.faceSeen ? "live" : "held"}  width ${fmt(d.faceW)}  hand→mouth ${fmt(d.mouthDist)} (<0.70 live / <0.90 held)`,
+        `face ${S.faceSeen ? "live" : S.face ? "held" : "none"}  width ${fmt(d.faceW)}  hand→mouth ${fmt(d.mouthDist)} (<0.70 live / <0.90 held)`,
       ];
     }
 
