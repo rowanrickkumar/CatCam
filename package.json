@@ -6,7 +6,7 @@
   "description": "Gesture-activated meme camera: MediaPipe hands + face in the browser, zero backend.",
   "scripts": {
     "serve": "python3 -m http.server 8080",
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.mjs",
     "check": "for f in *.js packs/*.js; do node --check \"$f\" || exit 1; done"
   }
 }

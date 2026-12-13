@@ -1,0 +1,23 @@
+{
+  "cat": [
+    "cat-poker.svg",
+    "cat-shock.svg",
+    "cat-smug.svg",
+    "cat-happy.svg",
+    "cat-sad.svg"
+  ],
+  "dog": [
+    "dog-poker.svg",
+    "dog-shock.svg",
+    "dog-smug.svg",
+    "dog-happy.svg",
+    "dog-sad.svg"
+  ],
+  "hamster": [
+    "ham-poker.svg",
+    "ham-shock.svg",
+    "ham-smug.svg",
+    "ham-happy.svg",
+    "ham-sad.svg"
+  ]
+}
