@@ -5,6 +5,10 @@ import { CAMS, COMING_SOON } from "./packs/registry.js";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
+import { renderLanding } from "./landing.js";
+import { mountBoop } from "./boop.js";
+import { createMemeAudio } from "./audio.js";
+import { SOUNDS } from "./sounds.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -52,6 +56,59 @@ export function assetUrl(cam, file) {
 
 const isVideo = (file) => /\.mp4$/i.test(file);
 const thumbFile = (file) => (isVideo(file) ? file.replace(/\.mp4$/i, ".poster.jpg") : file);
+
+/* ---------------------------------------------------- discovery (gamified)
+   Every gesture the visitor has actually seen is remembered, so the landing
+   page can show progress and the camera can celebrate a first sighting. */
+const FOUND_KEY = "found";
+const found = new Set(
+  String(store.get(FOUND_KEY, "") || "")
+    .split(",")
+    .filter(Boolean)
+);
+
+function rememberGesture(gesture) {
+  if (!gesture || found.has(gesture)) return false;
+  found.add(gesture);
+  store.set(FOUND_KEY, [...found].join(","));
+  return true;
+}
+
+/* canvas-confetti is the one third-party UI library on the page: it does the
+   celebration when a new face is unlocked and when the camera first starts.
+   It is loaded lazily from the CDN so a blocked network can never break the
+   app - every call site is a no-op if the import fails. */
+let confettiPromise = null;
+function confetti(opts) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!confettiPromise) {
+    confettiPromise = import("https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.module.mjs")
+      .then((m) => m.default || m)
+      .catch(() => null);
+  }
+  confettiPromise.then((fn) => fn && fn(opts));
+}
+
+function celebrate() {
+  confetti({
+    particleCount: 90,
+    spread: 74,
+    startVelocity: 38,
+    decay: 0.9,
+    scalar: 0.9,
+    origin: { x: 0.5, y: 0.62 },
+    colors: ["#e0803a", "#f7f4ed", "#16130f", "#ffd166"],
+  });
+}
+
+/* One audio engine for the page. Every visible meme gets its own synthesised
+   sound, looping for as long as it stays on screen; the waiting cat is silent.
+   Sound defaults on but only starts after a real gesture (the nose boop), which
+   is what browsers require before audio may play. */
+const audio = createMemeAudio({
+  sounds: SOUNDS,
+  muted: store.get("sound", "1") === "0",
+});
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -476,6 +533,7 @@ function showGesture(gesture) {
   const a = active;
   if (!a) return;
   a.current = gesture;
+  const fresh = rememberGesture(gesture);
   const files = a.pack.memes[gesture] || a.pack.memes[a.pack.defaultGesture];
   const file = files[Math.floor(Math.random() * files.length)];
   const url = assetUrl(a.pack.id, file);
@@ -504,6 +562,22 @@ function showGesture(gesture) {
   if (media.tagName === "VIDEO") pane.classList.remove("loading");
 
   for (const li of a.ui.guideList.children) li.classList.toggle("active", li.dataset.gesture === gesture);
+
+  // The waiting cat is silent; every other gesture loops its own sound for as
+  // long as it is the one on screen.
+  audio.play(gesture);
+
+  if (fresh && gesture !== a.pack.defaultGesture) {
+    const label = a.pack.guide[gesture]?.[0] || gesture;
+    toast(`Unlocked ${label} · ${found.size}/${Object.keys(a.pack.memes).length}`);
+    celebrate();
+    const li = [...a.ui.guideList.children].find((n) => n.dataset.gesture === gesture);
+    if (li) {
+      li.dataset.found = "true";
+      li.classList.add("just-found");
+      window.setTimeout(() => li.classList.remove("just-found"), 900);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -556,49 +630,79 @@ function mountCredits() {
 
 function renderHome() {
   stopLoop();
+  teardownBoop();
   root.dataset.view = "home";
   closeMobileSidebar();
   setActive("home", [["Cams", "#/home"]]);
 
-  const items = [
-    ...CAMS.map((c) => ({
-      id: c.id,
-      name: c.name,
-      img: thumbFile(c.memes[c.defaultGesture][0]),
-      pos: c.coverPosition,
-    })),
-    ...COMING_SOON.map((c) => ({ id: c.id, name: c.name, img: c.cover, soon: true })),
-  ];
+  const cam = CAMS[0];
+  if (!cam) {
+    view.replaceChildren(el("p", { class: "lede" }, "No cams configured."));
+    return;
+  }
 
-  view.replaceChildren(
-    el(
-      "div",
-      { class: "home-hero" },
-      el("h1", { class: "home-title", text: "Gesture Meme Cam" }),
-      el("p", { class: "home-sub", text: "Make faces or gestures for matching memes to pop up" })
-    ),
-    el(
-      "div",
-      { class: "tiles" },
-      items.map((it) =>
-        el(
-          it.soon ? "div" : "a",
-          it.soon ? { class: "tile soon", "aria-disabled": "true" } : { class: "tile", href: `#/${it.id}` },
-          el(
-            "div",
-            { class: "tile-img" },
-            el("img", { src: assetUrl(it.id, it.img), alt: "", loading: "lazy", style: it.pos ? `object-position: ${it.pos}` : null })
-          ),
-          el(
-            "div",
-            { class: "tile-cap" },
-            el("img", { class: "tile-avatar", src: assetUrl(it.id, it.img), alt: "" }),
-            el("span", { class: "tile-name", text: it.name }),
-            it.soon ? el("span", { class: "tile-tag", text: "Soon" }) : null
-          )
-        )
-      )
-    )
+  const landing = renderLanding({
+    cam,
+    assetUrl,
+    posterOf: thumbFile,
+    thumbOf: (id, file) => assetUrl(id, thumbFile(file)),
+    found,
+    onStart: () => startExperience(cam),
+    onDemo: () => startExperience(cam, { test: true }),
+  });
+  view.replaceChildren(landing);
+
+  // The hero portrait is not decoration: its nose is the start control.
+  const host = landing.querySelector(".landing-boop");
+  if (host) {
+    const cover = cam.memes[cam.defaultGesture][0];
+    boopHandle = mountBoop(host, {
+      src: assetUrl(cam.id, cover),
+      alt: cam.guide[cam.defaultGesture]?.[0] || "The cat",
+      label: "Boop the nose to start the camera",
+      hint: "Tap the nose",
+      reduce: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      onBoop: () => startExperience(cam),
+    });
+  }
+}
+
+let boopHandle = null;
+function teardownBoop() {
+  if (boopHandle) {
+    boopHandle.destroy();
+    boopHandle = null;
+  }
+}
+
+/* The Start button is the hand-off from the story to the camera: a wipe, then
+   the real camera view, and the capture starts without a second click. */
+const BOOT_MS = 460;
+let startRequested = false;
+
+function startExperience(cam, { test = false } = {}) {
+  if (root.dataset.boot === "wiping") return;
+  if (test) {
+    params.set("source", "test");
+    const url = new URL(location.href);
+    url.searchParams.set("source", "test");
+    history.replaceState(null, "", url);
+  }
+  audio.unlock();
+  startRequested = true;
+  root.dataset.boot = "wiping";
+  document.body.classList.add("is-booting");
+  celebrate();
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.setTimeout(
+    () => {
+      if (location.hash === `#/${cam.id}`) {
+        route();
+        return;
+      }
+      location.hash = `#/${cam.id}`;
+    },
+    reduce ? 0 : BOOT_MS
   );
 }
 
@@ -628,10 +732,25 @@ function renderGallery(item) {
 
 function faceDotsBtn() {
   const on = () => store.get("faceDots", "1") === "1";
-  const b = el("button", { class: "chip", "aria-pressed": String(on()), title: "Show the face-tracking dots on your face" }, "Face dots");
-  b.addEventListener("click", () => {
+  const b = el("button", { class: "chip", "aria-pressed": String(on()), title: "Show the face-tracking dots on your face" }, "Face dots");  b.addEventListener("click", () => {
     store.set("faceDots", on() ? "0" : "1");
     b.setAttribute("aria-pressed", String(on()));
+  });
+  return b;
+}
+
+function soundBtn() {
+  const b = el("button", {
+    class: "chip",
+    "aria-pressed": String(!audio.muted),
+    title: "Play a sound with every meme (the waiting cat stays quiet)",
+  }, "Sound");
+  b.addEventListener("click", () => {
+    audio.setMuted(!audio.muted);
+    store.set("sound", audio.muted ? "0" : "1");
+    b.setAttribute("aria-pressed", String(!audio.muted));
+    // Unmuting mid-meme should sound the meme that is on screen right now.
+    if (!audio.muted && active && active.current) audio.play(active.current);
   });
   return b;
 }
@@ -664,6 +783,7 @@ function colorPicker() {
 }
 
 function renderCam(pack) {
+  teardownBoop();
   root.dataset.view = "cam";
   closeMobileSidebar();
   store.set("lastCam", pack.id);
@@ -706,7 +826,7 @@ function renderCam(pack) {
     order.map((g, i) =>
       el(
         "li",
-        { class: "guide-item", "data-gesture": g },
+        { class: "guide-item", "data-gesture": g, "data-found": String(found.has(g)) },
         (pack.guideAllPics || []).includes(g) && pack.memes[g].length > 1
           ? el(
               "div",
@@ -735,7 +855,7 @@ function renderCam(pack) {
       el("div", {}, el("div", { class: "eyebrow", text: `${count} gestures` }), el("h1", { class: "title", text: pack.name })),
       closeBtn
     ),
-    el("div", { class: "panel-controls" }, debugBtn, faceDotsBtn()),
+    el("div", { class: "panel-controls" }, debugBtn, faceDotsBtn(), soundBtn()),
     el("div", { class: "eyebrow panel-label", text: "Hand colour" }),
     colorPicker(),
     el("div", { class: "eyebrow panel-label", text: "Gestures" }),
@@ -773,6 +893,7 @@ function renderCam(pack) {
 
   const setStatus = (t) => (status.textContent = t);
   const go = async () => {
+    audio.unlock();
     startBtn.hidden = true;
     overlay.classList.remove("error");
     const label = el("span");
@@ -798,7 +919,11 @@ function renderCam(pack) {
   startBtn.addEventListener("click", go);
   // once the camera is on, switching cams doesn't need another click
   if (engine.stream) go();
-  else
+  else if (startRequested) {
+    // the landing page's Start button already counted as the user gesture
+    startRequested = false;
+    go();
+  } else
     cameraAlreadyAllowed().then((ok) => {
       if (ok && active && active.pack === pack && !engine.stream) go();
     });
@@ -814,6 +939,7 @@ function startLoop() {
 function stopLoop() {
   engine.running = false;
   active = null;
+  audio.stop();
 }
 
 // ---------------------------------------------------------------- router
@@ -828,23 +954,45 @@ function route() {
   if (pack) {
     if (active && active.pack !== pack) engine.running = false;
     renderCam(pack);
+    if (root.dataset.boot === "wiping") finishBoot();
     return;
   }
   const soon = COMING_SOON.find((c) => c.id === id);
   if (soon) return renderGallery(soon);
   renderHome();
+  root.removeAttribute("data-boot");
+  document.body.classList.remove("is-booting");
+}
+
+function finishBoot() {
+  root.dataset.boot = "arrived";
+  window.setTimeout(() => {
+    root.removeAttribute("data-boot");
+    document.body.classList.remove("is-booting");
+  }, 640);
 }
 
 buildNav();
 mountCredits();
-window.addEventListener("hashchange", route);
-route();
 
-// handy in the console / for tests: __mch.force("spinCat") shows a meme
+/* Handy in the console / for tests: __mch.force("spinCat") shows a meme.
+   Published before the first route so a render error can never hide it. */
 window.__mch = {
   engine,
+  audio,
   get active() {
     return active;
   },
   force: (gesture) => showGesture(gesture),
 };
+
+function safeRoute() {
+  try {
+    route();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+window.addEventListener("hashchange", safeRoute);
+safeRoute();

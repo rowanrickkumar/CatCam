@@ -6,6 +6,24 @@ the video never leaves the device and there is no backend, no account, no upload
 
 **Live:** https://rowanrickkumar.github.io/memecam/
 
+## The page
+
+One page, top to bottom: a hero where a cartoon hand flies in and boops the
+cat's nose — that is the start button — then a short tutorial that shows every
+gesture the cam knows (grouped by face-only, two hands, one hand, motion), then
+the full set of images it can produce, then a pointer back to the nose.
+
+Bopping the nose (click, tap, Enter or Space on the focusable hotspot) wipes the
+screen in the accent colour and drops you straight into the camera with capture
+already running — no second click, no "Allow camera" press.
+
+Gestures you have triggered are remembered, so the tutorial ticks off what you
+have found and the counter climbs out of 16. A first sighting gets a small
+confetti pop and a toast; that is the only game mechanic, and it is remembered
+in `localStorage` (`mch.found`). The nose coordinate is measured from
+`assets/cat/pokercat.jpg` (49.8% / 45.8%) and lives in `boop.js` as one
+constant, so the hand and the hotspot can never drift apart.
+
 ## Run it
 
 ```bash
@@ -66,6 +84,20 @@ webcam ──► mirrored <canvas> ──► HandLandmarker + FaceLandmarker
 MediaPipe's runtime and WASM come from jsDelivr, pinned to `0.10.14`; the two
 `.task` models ship in `models/`, so the only network dependencies are the CDN
 and the display font.
+
+## Sound
+
+Every meme carries its own sound and loops it for as long as that meme is on
+screen; the waiting cat stays silent, which is what makes the next hit land.
+The sounds are synthesised in the browser with the Web Audio API from original
+recipes in `sounds.js` — a vine-boom sub thump for *huh*, a record scratch for
+*side eye*, a sad trombone for *hands on head*, a doorbell for *one finger up*,
+a cartoon boing for *hand stretched out*. Nothing is sampled, downloaded or
+licensed, so there is no third-party audio and no copyright exposure. The
+**Sound** chip in the gestures panel mutes it; the choice is remembered.
+
+Audio needs a user gesture, which the nose boop supplies, so the first sound
+arrives exactly with the first meme.
 
 ## Tests
 

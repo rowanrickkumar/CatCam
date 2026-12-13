@@ -1439,3 +1439,64 @@ button {
     height: 100%;
   }
 }
+
+/* ==========================================================================
+   Boot transition: landing page -> camera. The Start button paints the
+   accent across the screen, the router swaps to the cam, then it clears.
+   ========================================================================== */
+body.is-booting { overflow: hidden; }
+
+:root[data-boot="wiping"] body::after,
+:root[data-boot="arrived"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+  background: var(--accent, #e0803a);
+}
+
+:root[data-boot="wiping"] body::after {
+  animation: boot-in 460ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+:root[data-boot="arrived"] body::after {
+  animation: boot-out 620ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+@keyframes boot-in {
+  from { clip-path: circle(0% at 50% 88%); opacity: 1; }
+  to { clip-path: circle(140% at 50% 88%); opacity: 1; }
+}
+
+@keyframes boot-out {
+  from { clip-path: circle(140% at 50% 50%); opacity: 1; }
+  to { clip-path: circle(140% at 50% 50%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-boot="wiping"] body::after,
+  :root[data-boot="arrived"] body::after { animation: none; }
+  :root[data-boot="arrived"] body::after { opacity: 0; }
+}
+
+/* A gesture seen for the first time flashes in the guide list. */
+.guide-item.just-found {
+  animation: guide-found 900ms ease-out;
+}
+
+@keyframes guide-found {
+  0% { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+  100% { background: transparent; }
+}
+
+/* Discovery: a tick on gestures the visitor has already produced. */
+.guide-item[data-found="true"] .guide-name::after {
+  content: "✓";
+  margin-left: 6px;
+  color: var(--accent, #e0803a);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.guide-item.just-found .guide-name::after { content: "✓"; }

@@ -1,0 +1,76 @@
+// Static checks for the landing page, the nose boop and the audio wiring.
+// These are structural, not pixel tests - the browser QA covers rendering.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile, access } from "node:fs/promises";
+
+const root = new URL("../", import.meta.url);
+const read = (f) => readFile(new URL(f, root), "utf8");
+const exists = (f) => access(new URL(f, root)).then(() => true, () => false);
+
+test("shell links every stylesheet and module it needs", async () => {
+  const html = await read("index.html");
+  for (const css of ["style.css", "landing.css", "boop.css"]) {
+    assert.match(html, new RegExp(`<link rel="stylesheet" href="${css.replace(".", "\\.")}`), `${css} is linked`);
+  }
+  assert.match(html, /<script type="module" src="app\.js/);
+});
+
+test("the landing page has no start button", async () => {
+  const js = await read("landing.js");
+  assert.doesNotMatch(js, /start the cam/i, "no Start-the-cam affordance may remain");
+  // The only bottom-band control must be the pointer back to the nose.
+  assert.match(js, /landing-start-btn/);
+  assert.doesNotMatch(js, /makeStartButton/);
+});
+
+test("the boop owns one nose coordinate pair", async () => {
+  const js = await read("boop.js");
+  const match = js.match(/const NOSE = \{ x: ([\d.]+), y: ([\d.]+) \}/);
+  assert.ok(match, "NOSE constant is present");
+  assert.equal(match[1], "49.8");
+  assert.equal(match[2], "45.8");
+  // Written to CSS as percentages, never as pixels.
+  assert.match(js, /--boop-x", `\$\{NOSE\.x\}%`/);
+  assert.match(js, /--boop-y", `\$\{NOSE\.y\}%`/);
+  assert.doesNotMatch(js, /hand\.style\.(transform|rotate)/, "boop.css owns the motion and the tilt");
+  // left/top may only be pinned for the parked, reduced-motion hand.
+  const pinned = [...js.matchAll(/hand\.style\.(left|top)/g)].length;
+  assert.ok(pinned <= 2, "the flying hand must not be positioned inline");
+});
+
+test("boop.css flies the fingertip onto the nose", async () => {
+  const css = await read("boop.css");
+  assert.match(css, /--boop-from-x: 118%/);
+  assert.match(css, /--boop-from-y: 132%/);
+  assert.match(css, /@keyframes boop-fly/);
+  // The arrival keyframe resolves to the nose pair, whatever mechanism it uses.
+  const fly = css.slice(css.indexOf("@keyframes boop-fly"));
+  assert.match(fly, /var\(--boop-x\)/, "flight uses --boop-x");
+  assert.match(fly, /var\(--boop-y\)/, "flight uses --boop-y");
+  // The tip has to be pinned to the animated point, by either mechanism.
+  const hand = css.slice(css.indexOf(".boop .boop-hand {"), css.indexOf(".boop-hand-svg"));
+  assert.match(hand, /transform(-origin)?:/, "the hand defines its transform origin");
+  assert.match(css, /prefers-reduced-motion[\s\S]*animation: none/);
+});
+
+test("audio is wired to gestures and skipped for the waiting cat", async () => {
+  const js = await read("app.js");
+  assert.match(js, /createMemeAudio\(\{\s*sounds: SOUNDS/);
+  assert.match(js, /audio\.play\(gesture\)/);
+  assert.match(js, /audio\.unlock\(\)/);
+  assert.match(js, /audio\.stop\(\)/);
+  assert.match(js, /soundBtn/);
+});
+
+test("every module the app imports exists", async () => {
+  const js = await read("app.js");
+  const imports = [...js.matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]);
+  for (const file of imports) {
+    assert.ok(await exists(file), `${file} exists`);
+  }
+  assert.ok(imports.includes("landing.js"));
+  assert.ok(imports.includes("boop.js"));
+  assert.ok(imports.includes("audio.js"));
+  assert.ok(imports.includes("sounds.js"));
+});

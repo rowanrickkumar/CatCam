@@ -1,0 +1,448 @@
+/* Nose boop — the landing hero's only control.
+   Loaded after style.css and landing.css; every rule is scoped under .boop so
+   the cam view and the shell stay exactly as the lead built them.
+
+   Geometry contract (BOOP.md): boop.js writes --boop-x / --boop-y (nose
+   centre) and --boop-from-x / --boop-from-y (off-frame entry) onto .boop, as
+   percentages of the frame box. All motion is CSS; JS owns no pixel maths.
+
+   The hand: percentages inside transform translate() resolve against the
+   element's own box, never its parent. .boop-hand is therefore a full-frame,
+   paint-free positioning box whose top-left corner is the fingertip (the SVG
+   viewBox origin, at 0 0). That makes `calc(--boop-x - --boop-from-x)`
+   measure the same distance `left` does, so the final transform lands the tip
+   on the nose at any viewport size; --boop-hand-size only sizes the art. */
+
+.boop {
+  /* reuse the landing brand accent when it is in scope, same fallback values
+     otherwise so boop.css also stands alone */
+  --boop-accent: var(--landing-accent, #e0803a);
+  --boop-hand-fill: color-mix(in srgb, var(--paper) 88%, var(--boop-accent));
+  --boop-hand-size: clamp(56px, 9vw, 84px);
+
+  --boop-shadow-sm: 0 1px 2px rgba(17, 17, 17, 0.06);
+  --boop-shadow-lg: 0 22px 44px -26px rgba(17, 17, 17, 0.4);
+  --boop-radius: calc(var(--radius) * 2.4);
+
+  /* defaults so the interaction reads correctly before JS writes the real
+     pair; boop.js sets these from one shared NOSE constant */
+  --boop-x: 49.8%;
+  --boop-y: 45.8%;
+  --boop-from-x: 118%;
+  --boop-from-y: 132%;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+:root[data-theme="dark"] .boop {
+  --boop-accent: var(--landing-accent, #e58d4b);
+  --boop-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --boop-shadow-lg: 0 24px 48px -26px rgba(0, 0, 0, 0.85);
+}
+
+/* ------------------------------------------------------------------ frame */
+
+.boop .boop-frame {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 736 / 1015;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--boop-radius);
+  background: var(--paper-2);
+  box-shadow: var(--boop-shadow-sm), var(--boop-shadow-lg);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.boop .boop-img {
+  position: relative;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 50%;
+  /* warmth, never desaturated */
+  filter: saturate(1.06) contrast(1.02);
+  -webkit-user-drag: none;
+}
+
+/* the accent bloom that tells you where the nose is */
+.boop .boop-halo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 28% 20% at var(--boop-x) var(--boop-y),
+    color-mix(in srgb, var(--boop-accent) 54%, transparent) 0%,
+    color-mix(in srgb, var(--boop-accent) 22%, transparent) 42%,
+    transparent 74%
+  );
+  transform-origin: var(--boop-x) var(--boop-y);
+  opacity: 0.5;
+  animation: boop-halo 3.6s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------- hand */
+
+.boop .boop-hand {
+  position: absolute;
+  z-index: 2;
+  left: var(--boop-from-x);
+  top: var(--boop-from-y);
+  /* frame-sized and paint-free: translate() percentages must measure the
+     frame, not a 56-84 px hand. Top-left = the fingertip. */
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform-origin: 0 0;
+  transform: translate(0, 0) rotate(-18deg);
+  animation: boop-fly 2s var(--ease) infinite;
+}
+
+.boop .boop-hand-svg {
+  display: block;
+  width: var(--boop-hand-size);
+  height: auto;
+  aspect-ratio: 1;
+  color: var(--ink);
+  fill: var(--boop-hand-fill);
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* reads over fur without a plate behind it */
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.34))
+    drop-shadow(0 10px 16px rgba(0, 0, 0, 0.2));
+}
+
+/* ------------------------------------------------------------------- nose */
+
+.boop .boop-nose {
+  position: absolute;
+  z-index: 4;
+  left: var(--boop-x);
+  top: var(--boop-y);
+  display: block;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* the primary control of the page: keep its ring loud and unmistakable */
+.boop .boop-nose:focus-visible {
+  outline: 2px solid var(--boop-accent);
+  outline-offset: 3px;
+  border-radius: 50%;
+  /* separates the accent ring from warm fur underneath */
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--paper) 76%, transparent);
+}
+
+.boop .boop-nose-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  border: 2px solid color-mix(in srgb, var(--boop-accent) 46%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--boop-accent) 16%, transparent),
+    transparent 70%
+  );
+  transform: translate(-50%, -50%);
+  opacity: 0.62;
+  pointer-events: none;
+  animation: boop-ring 3.6s ease-in-out infinite;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.boop .boop-nose:focus-visible .boop-nose-ring {
+  border-color: color-mix(in srgb, var(--boop-accent) 82%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--boop-accent) 20%, transparent);
+}
+
+/* ------------------------------------------------------------------- puff */
+
+.boop .boop-puff {
+  position: absolute;
+  z-index: 3;
+  left: var(--boop-x);
+  top: var(--boop-y);
+  width: 40px;
+  height: 40px;
+  border: 2px solid color-mix(in srgb, var(--boop-accent) 70%, transparent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------- the moment */
+
+.boop.is-booping .boop-img {
+  animation: boop-squish 220ms var(--ease) both;
+}
+
+.boop.is-booping .boop-puff {
+  animation: boop-puff 560ms var(--ease) both;
+}
+
+.boop.is-booping .boop-nose-ring {
+  border-color: color-mix(in srgb, var(--boop-accent) 62%, transparent);
+}
+
+/* ------------------------------------------------------------------- hint */
+
+.boop .boop-hint {
+  margin: 15px 0 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--muted);
+  transition: color 0.2s var(--ease);
+}
+
+.boop:focus-within .boop-hint {
+  color: var(--ink-2);
+}
+
+/* --------------------------------------------------------------- keyframes
+
+   boop-fly    the hand: drift in from the lower-right, tip on the nose at
+               62 %, tap 4 px, lift, hold, retreat. 2 s end to end.
+   boop-halo   the accent bloom breathing under the hand.
+   boop-ring   the discoverability ring around the nose button.
+   boop-squish the cat's quick 1.04 -> 1 nudge.
+   boop-puff   the shockwave ring at the nose.
+*/
+
+@keyframes boop-fly {
+  0%,
+  9% {
+    transform: translate(0, 0) rotate(-18deg);
+  }
+  44% {
+    /* a curved approach: x leads y, so the hand arcs instead of sliding */
+    transform: translate(
+        calc((var(--boop-x) - var(--boop-from-x)) * 0.74),
+        calc((var(--boop-y) - var(--boop-from-y)) * 0.64)
+      )
+      rotate(-18deg);
+  }
+  62% {
+    transform: translate(
+        calc(var(--boop-x) - var(--boop-from-x)),
+        calc(var(--boop-y) - var(--boop-from-y))
+      )
+      rotate(-18deg);
+  }
+  68% {
+    /* the tap: 4 px into the nose, fingertip still on --boop-x */
+    transform: translate(
+        calc(var(--boop-x) - var(--boop-from-x)),
+        calc(var(--boop-y) - var(--boop-from-y) + 4px)
+      )
+      rotate(-18deg);
+  }
+  78%,
+  90% {
+    transform: translate(
+        calc(var(--boop-x) - var(--boop-from-x)),
+        calc(var(--boop-y) - var(--boop-from-y))
+      )
+      rotate(-18deg);
+  }
+  100% {
+    transform: translate(0, 0) rotate(-18deg);
+  }
+}
+
+@keyframes boop-halo {
+  0%,
+  100% {
+    opacity: 0.36;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.66;
+    transform: scale(1.035);
+  }
+}
+
+@keyframes boop-ring {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.06);
+    opacity: 0.92;
+  }
+}
+
+@keyframes boop-squish {
+  0% {
+    transform: scale(1.04);
+  }
+  60% {
+    transform: scale(0.996);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes boop-puff {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.5);
+    opacity: 0;
+  }
+}
+
+/* The idle hint loop. Hand and halo already animate by default, so the
+   interaction works even if nothing toggles a class. .is-looping swaps in an
+   identical, separately named pair because CSS only restarts an animation
+   when animation-name changes — that is what makes a class toggle a genuine
+   restart. Keep each -loop set in sync with its base. */
+
+.boop.is-looping .boop-hand {
+  animation-name: boop-fly-loop;
+}
+
+.boop.is-looping .boop-halo {
+  animation-name: boop-halo-loop;
+}
+
+@keyframes boop-fly-loop {
+  0%,
+  9% {
+    transform: translate(0, 0) rotate(-18deg);
+  }
+  44% {
+    /* a curved approach: x leads y, so the hand arcs instead of sliding */
+    transform: translate(
+        calc((var(--boop-x) - var(--boop-from-x)) * 0.74),
+        calc((var(--boop-y) - var(--boop-from-y)) * 0.64)
+      )
+      rotate(-18deg);
+  }
+  62% {
+    transform: translate(
+        calc(var(--boop-x) - var(--boop-from-x)),
+        calc(var(--boop-y) - var(--boop-from-y))
+      )
+      rotate(-18deg);
+  }
+  68% {
+    /* the tap: 4 px into the nose, fingertip still on --boop-x */
+    transform: translate(
+        calc(var(--boop-x) - var(--boop-from-x)),
+        calc(var(--boop-y) - var(--boop-from-y) + 4px)
+      )
+      rotate(-18deg);
+  }
+  78%,
+  90% {
+    transform: translate(
+        calc(var(--boop-x) - var(--boop-from-x)),
+        calc(var(--boop-y) - var(--boop-from-y))
+      )
+      rotate(-18deg);
+  }
+  100% {
+    transform: translate(0, 0) rotate(-18deg);
+  }
+}
+
+@keyframes boop-halo-loop {
+  0%,
+  100% {
+    opacity: 0.36;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.66;
+    transform: scale(1.035);
+  }
+}
+
+/* --------------------------------------------------------------- pointer */
+
+@media (hover: hover) and (pointer: fine) {
+  .boop .boop-nose:hover .boop-nose-ring {
+    border-color: color-mix(in srgb, var(--boop-accent) 78%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--boop-accent) 12%, transparent);
+  }
+}
+
+/* --------------------------------------------------------- reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .boop,
+  .boop *,
+  .boop *::before,
+  .boop *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* parked with the tip exactly on the nose: the box's top-left IS the tip,
+     and boop.js writes the same left/top inline */
+  .boop .boop-hand {
+    left: var(--boop-x);
+    top: var(--boop-y);
+  }
+
+  .boop .boop-halo {
+    transform: none;
+    opacity: 0.5;
+  }
+
+  .boop .boop-nose-ring {
+    transform: translate(-50%, -50%);
+    opacity: 0.6;
+  }
+
+  .boop .boop-img {
+    transform: none;
+  }
+
+  .boop .boop-puff {
+    opacity: 0;
+  }
+}

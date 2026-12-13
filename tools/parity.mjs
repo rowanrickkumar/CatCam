@@ -73,7 +73,11 @@ for (const rel of ["assets/og.png", "assets/apple-touch-icon.png", "models/hand_
 }
 
 // --- 3. vendored code ----------------------------------------------------
-for (const rel of ["style.css", "app.js", "core.js", "flow.js", "mp.js", "favicon.svg", "testsource.js", ...shipped.map((id) => `packs/${id}.js`)]) {
+// Vendored engine + packs must be byte-identical. The shell files
+// (app.js, style.css, index.html) are intentionally extended by this clone -
+// landing page, nose boop, audio, discovery ticks - so they are not compared
+// byte for byte; `index.html` gets a structural check below.
+for (const rel of ["core.js", "flow.js", "mp.js", "favicon.svg", "testsource.js", ...shipped.map((id) => `packs/${id}.js`)]) {
   let remote;
   try {
     remote = Buffer.from(await (await get(rel)).arrayBuffer());
@@ -94,7 +98,13 @@ const remoteIndex = (await (await get("index.html")).text()).replace(
   '  <script defer src="/_vercel/insights/script.js"></script>\n',
   "",
 );
-const localIndex = await readFile(LOCAL("index.html"), "utf8");
+// The clone adds its own two stylesheets after the original one.
+const localIndex = (await readFile(LOCAL("index.html"), "utf8"))
+  // the clone adds its own two stylesheets
+  .replace('\n<link rel="stylesheet" href="landing.css?v=1" />\n<link rel="stylesheet" href="boop.css?v=1" />', "")
+  // and bumps the cache-busting query on the two files it edited
+  .replace(/style\.css\?v=\d+/, "style.css?v=32")
+  .replace(/app\.js\?v=\d+/, "app.js?v=32");
 if (localIndex !== remoteIndex) {
   const a = remoteIndex.split("\n");
   const b = localIndex.split("\n");
