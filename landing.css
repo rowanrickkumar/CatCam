@@ -1565,3 +1565,14 @@ svg.landing-start-btn-icon {
   }
 }
 
+
+/* Credit link in the landing footer. */
+.landing-foot a,
+.landing-foot-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.landing-foot a:hover,
+.landing-foot-link:hover { color: var(--ink); }

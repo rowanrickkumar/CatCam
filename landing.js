@@ -394,7 +394,13 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
   const foot = el("footer", "landing-foot");
   foot.append(
     document.createTextNode("Built by "),
-    el("a", { href: "https://github.com/rowanrickkumar", target: "_blank", rel: "noopener", text: "rowanrickkumar" }),
+    (() => {
+      const a = el("a", "landing-foot-link", "rowanrickkumar");
+      a.href = "https://github.com/rowanrickkumar";
+      a.target = "_blank";
+      a.rel = "noopener";
+      return a;
+    })(),
     document.createTextNode(". Camera video is processed on this device and never uploaded.")
   );
 
