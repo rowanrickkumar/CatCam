@@ -231,15 +231,17 @@
 
 .unlock-mosaic {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 10px;
   margin: clamp(16px, 2.4vw, 24px) 0 0;
-  /* Keep the card's own action visible on short viewports: the mosaic scrolls
-     inside the card instead of pushing the button below the fold. */
-  max-height: min(46vh, 430px);
+  /* the card's own action stays visible on short viewports: the mosaic
+     scrolls inside the card instead of pushing the button below the fold */
+  max-height: min(56vh, 520px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
 }
 
 .unlock-tile {
@@ -372,6 +374,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     margin-top: 18px;
+    max-height: min(46vh, 430px);
   }
 
   .unlock-tile {
