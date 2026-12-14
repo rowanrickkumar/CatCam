@@ -53,7 +53,7 @@ const REVERB_RETURN = 0.24;
 const REVERB_DECAY = 4.6;
 const CLIP_CURVE_SCALE = 0.65; // y = tanh(0.65x)/0.65, endpoint ~= -1.12 dBFS
 const MIN_CUE_RATE = 0.9;
-const MAX_CUE_RATE = 1.2;
+const MAX_CUE_RATE = 1.6; // the unlock ladder rises a step per gesture
 
 const WAVES = new Set(["sine", "square", "sawtooth", "triangle"]);
 const CURVES = new Set(["exp", "linear", "hold"]);

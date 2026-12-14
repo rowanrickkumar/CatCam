@@ -7,7 +7,7 @@ import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
 import { renderLanding } from "./landing.js?v=9";
 import { mountBoop } from "./boop.js?v=5";
-import { createMemeAudio } from "./audio.js?v=6";
+import { createMemeAudio } from "./audio.js?v=7";
 import { SOUNDS } from "./sounds.js?v=5";
 import { mountUnlock } from "./unlock.js?v=3";
 import { mountGame, showLoading, mountResults } from "./game.js?v=2";

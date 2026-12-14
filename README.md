@@ -20,8 +20,24 @@ already running: no second click, no "Allow camera" press.
 
 Gestures you have triggered are remembered, so the tutorial ticks off what you
 have found and the counter climbs out of 16. A first sighting gets a small
-confetti pop and a toast; that is the only game mechanic, and it is remembered
-in `localStorage` (`mch.found`). The nose coordinate is measured from
+confetti pop, a toast and an unlock sting that steps up a semitone each time,
+with a bigger victory cue on the fifteenth; progress is remembered in
+`localStorage` (`mch.found`).
+
+### The 60-second run
+
+The camera view opens with a **Start the run** card. Start it and you have 60
+seconds to trigger all 15 counted gestures. The HUD shows the clock and the
+count; finding the fifteenth ends the run early with the remaining time
+recorded. When time runs out (or you press Stop) a short cat-themed loading
+screen plays, then the site moves to `#/results`, where you enter a name and see
+the local leaderboard (top 20, sorted by gestures found then time left, stored in
+`localStorage` under `mch.scores`). Scores are per run, not lifetime: every run
+starts at 0/15. "Play again" drops you back on the camera.
+
+The discovery counter and the 15/15 celebration still exist outside a run; the
+celebration is suppressed while a run is finishing so it cannot cover the
+results. The nose coordinate is measured from
 `assets/cat/pokercat.jpg` (49.8% / 45.8%) and lives in `boop.js` as one
 constant, so the hand and the hotspot can never drift apart.
 
