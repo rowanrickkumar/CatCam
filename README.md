@@ -99,7 +99,26 @@ licensed, so there is no third-party audio and no copyright exposure. The
 Audio needs a user gesture, which the nose boop supplies, so the first sound
 arrives exactly with the first meme.
 
+## Unlock progress
+
+The camera view carries a thin progress bar across the top of the cam pane:
+how many of the **15** counted gestures you have triggered. The waiting cat
+(`pokercat`, the `default` gesture) never counts — it is the rest state, not an
+unlock. The count persists in `mch.found`, so the bar is accurate after a
+reload.
+
+Finding the 15th gesture opens a celebration screen: a mosaic of every image in
+the pack, the title, and a single "Back to the cam" button. It opens once, on
+the transition to complete; Escape closes it, and the camera keeps running
+behind it.
+
+The landing page also maps every picture to the gesture that triggers it: each
+gallery tile carries a `Do: …` line, and a cheat sheet after the gallery lists
+all 15 in detector order with thumbnails, names and how-tos, numbered to match
+the 1–9 keyboard shortcuts.
+
 ## Tests
+
 
 ```bash
 npm test        # node --test tests/*.test.mjs

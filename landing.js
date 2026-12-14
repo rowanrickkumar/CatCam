@@ -298,7 +298,12 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
       cap.append(el("span", null, label));
       const tag = el("span", "landing-shot-tag", isVideo(file) ? "video" : "still");
 
-      shot.append(media, tag, cap);
+      // Which gesture gets this picture, so the reel reads as a key, not a wall.
+      const gestureLine = el("p", "landing-shot-gesture");
+      gestureLine.append(el("span", "landing-shot-do", "Do:"));
+      gestureLine.append(document.createTextNode(` ${label}`));
+
+      shot.append(media, tag, cap, gestureLine);
       gallery.append(shot);
     });
   });
@@ -315,6 +320,47 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
     )
   );
   gallerySection.append(galleryHead, gallery);
+
+  // ---------------------------------------------------------------- cheat sheet
+  // One row per counted gesture, in detector order. The waiting cat is not an
+  // unlock, so it is skipped and the remaining rows number 1..N, matching the
+  // keyboard shortcuts.
+  const sheet = el("section", "landing-section landing-sheet");
+  const sheetHead = el("div", "landing-section-head");
+  const resting = typeof pack.defaultGesture === "string" && pack.defaultGesture ? pack.defaultGesture : "default";
+  const counted = keys.filter((key) => key !== resting);
+  sheetHead.append(
+    el("p", "landing-kicker", "Cheat sheet"),
+    el("h2", "landing-h2", "Every picture, and the face that gets it"),
+    el(
+      "p",
+      "landing-section-lede",
+      counted.length
+        ? `Numbered 1–${counted.length} to match the keyboard shortcuts. The waiting cat is not a gesture.`
+        : "No gestures in this pack yet."
+    )
+  );
+
+  const sheetList = el("ul", "landing-sheet-list");
+  counted.forEach((key, index) => {
+    const { label, how: howTo } = guideEntry(pack, key);
+    const file = filesOf(memes, key)[0];
+    const row = el("li", "landing-sheet-row");
+
+    row.append(el("span", "landing-sheet-num", String(index + 1)));
+
+    const thumb = el("img", "landing-sheet-thumb");
+    if (file) thumb.src = thumbFor(file);
+    thumb.alt = "";
+    thumb.loading = "lazy";
+    row.append(thumb);
+
+    row.append(el("span", "landing-sheet-name", label));
+    row.append(el("span", "landing-sheet-how", howTo));
+    sheetList.append(row);
+  });
+
+  sheet.append(sheetHead, sheetList);
 
   // ---------------------------------------------------------------- start band
   // The band points back at the nose instead of duplicating it. A real button
@@ -354,6 +400,6 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
 
   // ---------------------------------------------------------------- assemble
   const root = el("div", "landing");
-  root.append(hero, how, tutorial, gallerySection, start, foot);
+  root.append(hero, how, tutorial, gallerySection, sheet, start, foot);
   return root;
 }

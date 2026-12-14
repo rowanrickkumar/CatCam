@@ -1353,3 +1353,215 @@ svg.landing-start-btn-icon {
   }
 }
 
+/* ------------------------------------------------------------ cheat sheet */
+
+/* One row per counted gesture, in detector order: number, thumbnail, name,
+   then the how-to tucked under the name. The number matches the keyboard
+   shortcut, so it is tabular and never wraps. No motion is introduced here,
+   so the reduced-motion block above needs no additions. */
+.landing-sheet {
+  /* .landing-section already supplies the block rhythm; no extra padding is
+     added so the sheet lines up exactly with the steps and gallery bands */
+  min-width: 0;
+}
+
+.landing-sheet-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+/* an empty pack (no counted gestures) still closes the hairline */
+.landing-sheet-list:empty {
+  border-bottom: 1px solid var(--line);
+}
+
+.landing-sheet-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: clamp(12px, 1.6vw, 18px);
+  row-gap: 4px;
+  padding-block: clamp(12px, 1.7vw, 14px);
+  border-bottom: 1px solid var(--line);
+}
+
+/* explicit placement mirrors the markup (num, thumb, name, how) but keeps the
+   three columns stable if a row is ever rendered in another order */
+.landing-sheet-row .landing-sheet-num {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.landing-sheet-row .landing-sheet-thumb {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.landing-sheet-row .landing-sheet-name {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.landing-sheet-row .landing-sheet-how {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.landing-sheet-num {
+  display: block;
+  align-self: start;
+  min-width: 2ch;
+  padding-top: 5px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.landing-sheet-thumb {
+  display: block;
+  width: clamp(44px, 5vw, 56px);
+  height: auto;
+  aspect-ratio: 1;
+  align-self: start;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: clamp(8px, 1vw, 10px);
+  background: var(--paper-2);
+}
+
+.landing-sheet-name {
+  display: block;
+  min-width: 0;
+  font-family: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+  font-size: clamp(1.125rem, 1.5vw, 1.25rem);
+  font-weight: 400;
+  line-height: 1.16;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+
+.landing-sheet-how {
+  display: block;
+  min-width: 0;
+  max-width: 60ch;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .landing-sheet-row:hover {
+    background: color-mix(in srgb, var(--landing-accent) 7%, transparent);
+  }
+}
+
+/* ------------------------------------------- per-tile gesture label */
+
+/* Always visible, not hover-only: the tile should say what triggers it at a
+   glance. A small dark chip (rather than bare text) keeps the white name
+   legible over both the darkest and the brightest frames, and the accent
+   "Do:" carries the page's one brand colour. */
+.landing-shot-gesture {
+  position: absolute;
+  left: 7px;
+  right: auto;
+  bottom: 6px;
+  z-index: 3; /* above .landing-shot-cap (z-index 2) and the tag */
+  display: block;
+  max-width: calc(100% - 14px);
+  margin: 0;
+  padding: 2px 6px 3px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius);
+  background: rgba(12, 9, 7, 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.landing-shot-do {
+  color: var(--landing-accent, #e0803a);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+/* Local, scoped override: the caption keeps its original gradient and type
+   but stops above the gesture chip instead of running underneath it.
+   Specificity (0,2,0) also beats the 620px caption rule further up. */
+.landing-shot .landing-shot-cap {
+  padding-bottom: 28px;
+}
+
+@media (max-width: 620px) {
+  .landing-sheet-row {
+    align-items: center;
+    column-gap: 11px;
+    row-gap: 3px;
+    padding-block: 11px;
+  }
+
+  .landing-sheet-num {
+    align-self: center;
+    padding-top: 0;
+  }
+
+  .landing-sheet-thumb {
+    width: 44px;
+  }
+
+  .landing-sheet-name {
+    font-size: 1.125rem;
+    line-height: 1.2;
+  }
+
+  .landing-sheet-how {
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .landing-shot-gesture {
+    left: 6px;
+    bottom: 5px;
+    max-width: calc(100% - 12px);
+    padding: 2px 5px 3px;
+  }
+}
+
+@media (max-width: 400px) {
+  /* the how-to drops to its own full-width line under number, thumb, name */
+  .landing-sheet-row .landing-sheet-num,
+  .landing-sheet-row .landing-sheet-thumb {
+    grid-row: 1;
+  }
+
+  .landing-sheet-row .landing-sheet-name {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .landing-sheet-row .landing-sheet-how {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 2px;
+    max-width: none;
+  }
+}
+

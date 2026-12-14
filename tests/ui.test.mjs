@@ -74,3 +74,24 @@ test("every module the app imports exists", async () => {
   assert.ok(imports.includes("audio.js"));
   assert.ok(imports.includes("sounds.js"));
 });
+
+test("unlock progress excludes the waiting cat and only lives on the cam view", async () => {
+  const js = await read("app.js");
+  // counted gestures must ignore the pack's default gesture
+  assert.match(js, /countedGestures[^\n]*filter\(\(k\) => k !== pack\.defaultGesture\)/);
+  // mounted inside the camera pane, not on the landing markup
+  assert.match(js, /mountUnlock\(camPane/);
+  assert.match(js, /ui: \{[^}]*unlock/);
+  assert.doesNotMatch(await read("landing.js"), /mountUnlock|unlock-track/);
+});
+
+test("landing maps every picture to its gesture", async () => {
+  const js = await read("landing.js");
+  assert.match(js, /landing-shot-gesture/);
+  assert.match(js, /landing-shot-do/);
+  assert.match(js, /landing-sheet-list/);
+  assert.match(js, /landing-sheet-row/);
+  // the cheat sheet must skip the waiting cat, derived from the pack
+  assert.match(js, /pack\.defaultGesture/);
+  assert.match(js, /filter\(\(key\) => key !== resting\)/);
+});

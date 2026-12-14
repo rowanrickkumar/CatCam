@@ -1,0 +1,440 @@
+/* Unlock progress + completion celebration.
+   Two pieces: the slim bar that lives inside .cam-pane, and the full-screen
+   card that takes over when the last gesture is found. Linked after the other
+   sheets, but every rule is namespaced under .unlock / .unlock-screen so the
+   shell, the landing page and the boot wipe are untouched.
+
+   z-order on the cam page:
+     canvas (auto)  <  .unlock 1  <  .cam-overlay 2  <  .hud /
+     .pane-caption 3  <  .panel-tab 5  <  .panel 6
+   The celebration sits at 300, above the boot wipe (200) and sidebar (20).
+
+   Colour is token-only. --unlock-accent mirrors the cam's --accent (same warm
+   orange fallback) and is pushed towards --ink for small type and buttons, so
+   it is legible on white paper and on dark paper without a second palette. */
+
+.unlock,
+.unlock-screen {
+  --unlock-accent: var(--accent, #e0803a);
+  /* darker-on-light / lighter-on-dark: safe for 10px tracked mono */
+  --unlock-accent-strong: color-mix(in srgb, var(--unlock-accent) 64%, var(--ink));
+  /* button face: accent leaning into ink, so --paper text keeps its contrast */
+  --unlock-btn: color-mix(in srgb, var(--unlock-accent) 74%, var(--ink));
+  --unlock-btn-hover: color-mix(in srgb, var(--unlock-accent) 66%, var(--ink));
+  --unlock-btn-active: color-mix(in srgb, var(--unlock-accent) 60%, var(--ink));
+  /* dimming veil, as specced */
+  --unlock-veil: color-mix(in srgb, var(--ink) 55%, transparent);
+  --unlock-veil-strong: color-mix(in srgb, var(--ink) 72%, transparent);
+  --unlock-shadow: 0 28px 60px -28px rgba(17, 17, 17, 0.55), 0 2px 6px rgba(17, 17, 17, 0.06);
+  /* captions always sit on a photo, so the scrim is theme-neutral, not a token */
+  --unlock-scrim: linear-gradient(
+    to top,
+    rgba(10, 10, 9, 0.8) 0%,
+    rgba(10, 10, 9, 0.42) 58%,
+    transparent 100%
+  );
+  --unlock-tile-ink: #ffffff;
+}
+
+/* In dark mode --ink is near-white: a veil made from it would wash the camera
+   out. Dim with the (dark) paper instead, and lift the accent a touch. */
+:root[data-theme="dark"] .unlock,
+:root[data-theme="dark"] .unlock-screen {
+  --unlock-accent: color-mix(in srgb, var(--accent, #e0803a) 86%, var(--ink));
+  /* on dark paper the accent itself carries --paper text; mixing in ink would
+     only wash it out, so keep the button saturated and lighten on hover */
+  --unlock-btn: var(--unlock-accent);
+  --unlock-btn-hover: color-mix(in srgb, var(--unlock-accent) 90%, var(--ink));
+  --unlock-btn-active: color-mix(in srgb, var(--unlock-accent) 94%, var(--paper));
+  --unlock-veil: color-mix(in srgb, var(--paper) 64%, transparent);
+  --unlock-veil-strong: color-mix(in srgb, var(--paper) 78%, transparent);
+  --unlock-shadow: 0 30px 64px -28px rgba(0, 0, 0, 0.8), 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+/* ------------------------------------------------------------ progress bar */
+
+.unlock {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  min-width: 0;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
+  border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(10px) saturate(1.05);
+  backdrop-filter: blur(10px) saturate(1.05);
+  pointer-events: none;
+}
+
+.unlock-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 32px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.unlock-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--unlock-accent-strong), var(--unlock-accent));
+  transition: width 400ms var(--ease);
+}
+
+.unlock-text {
+  flex: none;
+  margin: 0;
+  font: 500 10.5px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.unlock-num {
+  font-weight: 700;
+  color: var(--unlock-accent-strong);
+}
+
+/* without backdrop blur, lean on opacity so the bar still reads on video */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .unlock {
+    background: color-mix(in srgb, var(--paper) 94%, transparent);
+  }
+
+  .unlock-screen {
+    background: var(--unlock-veil-strong);
+  }
+}
+
+/* narrow panes: same one-row layout, just a hair tighter - never a stack */
+@media (max-width: 480px) {
+  .unlock {
+    height: 36px;
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .unlock-track {
+    height: 4px;
+  }
+
+  .unlock-text {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+}
+
+/* -------------------------------------------------------------- celebration */
+
+.unlock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3.5vw, 32px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--unlock-veil);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--ink);
+  font-family: var(--sans);
+  animation: unlock-veil-in 200ms var(--ease) both;
+}
+
+.unlock-card {
+  position: relative;
+  width: 100%;
+  max-width: 880px;
+  max-height: 88vh;
+  max-height: 88dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(22px, 3.4vw, 40px) clamp(20px, 4vw, 44px) clamp(20px, 3vw, 32px);
+  border: 1px solid color-mix(in srgb, var(--unlock-accent) 26%, var(--line));
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: var(--unlock-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
+  transform-origin: 50% 60%;
+  animation: unlock-card-in 240ms var(--ease) both;
+}
+
+.unlock-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--unlock-accent-strong);
+}
+
+.unlock-kicker::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  flex: none;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.unlock-title {
+  margin: 14px 0 0;
+  font-family: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--ink);
+}
+
+.unlock-copy {
+  margin: 14px 0 0;
+  max-width: 46ch;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------- mosaic */
+
+.unlock-mosaic {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin: clamp(20px, 3vw, 28px) 0 0;
+}
+
+.unlock-tile {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  aspect-ratio: 4 / 5;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper-2);
+  isolation: isolate;
+  animation: unlock-tile-in 260ms var(--ease) both;
+  animation-delay: 160ms;
+}
+
+.unlock-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 300ms var(--ease);
+}
+
+.unlock-tile figcaption {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 1;
+  margin: 0;
+  padding: 18px 8px 7px;
+  font: 500 10px/1.25 var(--mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--unlock-tile-ink);
+  background: var(--unlock-scrim);
+}
+
+/* a tiny pop-in stagger; JS stays out of it */
+.unlock-tile:nth-child(2) { animation-delay: 178ms; }
+.unlock-tile:nth-child(3) { animation-delay: 196ms; }
+.unlock-tile:nth-child(4) { animation-delay: 214ms; }
+.unlock-tile:nth-child(5) { animation-delay: 232ms; }
+.unlock-tile:nth-child(6) { animation-delay: 250ms; }
+.unlock-tile:nth-child(7) { animation-delay: 268ms; }
+.unlock-tile:nth-child(8) { animation-delay: 286ms; }
+.unlock-tile:nth-child(9) { animation-delay: 304ms; }
+.unlock-tile:nth-child(10) { animation-delay: 322ms; }
+.unlock-tile:nth-child(11) { animation-delay: 340ms; }
+.unlock-tile:nth-child(12) { animation-delay: 358ms; }
+.unlock-tile:nth-child(13) { animation-delay: 376ms; }
+.unlock-tile:nth-child(14) { animation-delay: 394ms; }
+.unlock-tile:nth-child(15) { animation-delay: 412ms; }
+
+@media (hover: hover) and (pointer: fine) {
+  .unlock-tile:hover {
+    border-color: color-mix(in srgb, var(--unlock-accent) 40%, var(--line));
+  }
+
+  .unlock-tile:hover img {
+    transform: scale(1.04);
+  }
+}
+
+/* ------------------------------------------------------------------ actions */
+
+.unlock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: clamp(20px, 3vw, 28px);
+}
+
+.unlock-screen .unlock-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: auto;
+  min-height: 46px;
+  padding: 12px 22px;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: 999px;
+  background: var(--unlock-btn);
+  color: var(--paper);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 160ms var(--ease),
+    transform 120ms var(--ease),
+    box-shadow 160ms var(--ease);
+}
+
+.unlock-screen .unlock-close:active {
+  background: var(--unlock-btn-active);
+  transform: scale(0.985);
+}
+
+.unlock-screen .unlock-close:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--unlock-accent) 65%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .unlock-screen .unlock-close:hover {
+    background: var(--unlock-btn-hover);
+  }
+}
+
+/* -------------------------------------------------------------- breakpoints */
+
+/* 3-up tiles on phones; the card scrolls, the page behind never does */
+@media (max-width: 480px) {
+  .unlock-card {
+    padding: 20px 16px 18px;
+    border-radius: 20px;
+  }
+
+  .unlock-mosaic {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .unlock-tile {
+    border-radius: 8px;
+  }
+
+  .unlock-tile figcaption {
+    padding: 14px 6px 6px;
+    font-size: 9.5px;
+  }
+
+  .unlock-actions {
+    margin-top: 18px;
+  }
+}
+
+@media (max-width: 400px) {
+  .unlock-screen .unlock-close {
+    width: 100%;
+    padding-inline: 16px;
+  }
+}
+
+/* -------------------------------------------------------------- animations */
+
+@keyframes unlock-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes unlock-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes unlock-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* the lead's JS toggles this while the celebration is open */
+html.is-celebrating,
+html.is-celebrating body {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unlock,
+  .unlock *,
+  .unlock-screen,
+  .unlock-screen * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .unlock-fill {
+    transition: none !important;
+  }
+
+  .unlock-card,
+  .unlock-tile {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

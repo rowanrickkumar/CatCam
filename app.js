@@ -5,10 +5,11 @@ import { CAMS, COMING_SOON } from "./packs/registry.js";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
-import { renderLanding } from "./landing.js?v=2";
+import { renderLanding } from "./landing.js?v=3";
 import { mountBoop } from "./boop.js?v=3";
 import { createMemeAudio } from "./audio.js?v=2";
 import { SOUNDS } from "./sounds.js?v=2";
+import { mountUnlock } from "./unlock.js?v=1";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -66,6 +67,10 @@ const found = new Set(
     .split(",")
     .filter(Boolean)
 );
+
+/* The waiting cat is not an unlock: progress counts the other gestures only. */
+const countedGestures = (pack) => Object.keys(pack.guide || {}).filter((k) => k !== pack.defaultGesture);
+const foundCount = (pack) => countedGestures(pack).filter((k) => found.has(k)).length;
 
 function rememberGesture(gesture) {
   if (!gesture || found.has(gesture)) return false;
@@ -534,6 +539,7 @@ function showGesture(gesture) {
   if (!a) return;
   a.current = gesture;
   const fresh = rememberGesture(gesture);
+  if (fresh && a.ui.unlock) a.ui.unlock.setCount(foundCount(a.pack));
   const files = a.pack.memes[gesture] || a.pack.memes[a.pack.defaultGesture];
   const file = files[Math.floor(Math.random() * files.length)];
   const url = assetUrl(a.pack.id, file);
@@ -569,7 +575,7 @@ function showGesture(gesture) {
 
   if (fresh && gesture !== a.pack.defaultGesture) {
     const label = a.pack.guide[gesture]?.[0] || gesture;
-    toast(`Unlocked ${label} · ${found.size}/${Object.keys(a.pack.memes).length}`);
+    toast(`Unlocked ${label} · ${foundCount(a.pack)}/${countedGestures(a.pack).length}`);
     celebrate();
     const li = [...a.ui.guideList.children].find((n) => n.dataset.gesture === gesture);
     if (li) {
@@ -784,6 +790,7 @@ function colorPicker() {
 
 function renderCam(pack) {
   teardownBoop();
+  if (active && active.ui && active.ui.unlock) active.ui.unlock.destroy();
   root.dataset.view = "cam";
   closeMobileSidebar();
   store.set("lastCam", pack.id);
@@ -878,10 +885,22 @@ function renderCam(pack) {
 
   view.replaceChildren(el("div", { class: "stage" }, camPane, memePane), tab, panel);
 
+  const counted = countedGestures(pack);
+  const unlock = camPane ? mountUnlock(camPane, {
+    total: counted.length,
+    count: foundCount(pack),
+    unit: "gestures",
+    items: counted.map((key) => ({
+      key,
+      name: pack.guide[key]?.[0] || key,
+      src: assetUrl(pack.id, thumbFile(pack.memes[key]?.[0] || "")),
+    })),
+  }) : null;
+
   active = {
     pack,
     detector: pack.createDetector(),
-    ui: { camPane, memePane, guideList, hud, overlay, status },
+    ui: { camPane, memePane, guideList, hud, overlay, status, unlock },
     current: null,
     candidate: pack.defaultGesture,
     streak: 0,
@@ -938,6 +957,7 @@ function startLoop() {
 
 function stopLoop() {
   engine.running = false;
+  if (active && active.ui.unlock) active.ui.unlock.destroy();
   active = null;
   audio.stop();
 }

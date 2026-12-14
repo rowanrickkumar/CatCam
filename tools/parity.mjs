@@ -101,9 +101,9 @@ const remoteIndex = (await (await get("index.html")).text()).replace(
 // The clone adds its own two stylesheets after the original one.
 const localIndex = (await readFile(LOCAL("index.html"), "utf8"))
   // the clone adds its own two stylesheets
-  .replace('\n<link rel="stylesheet" href="landing.css?v=2" />\n<link rel="stylesheet" href="boop.css?v=3" />', "")
+  .replace(/\n<link rel="stylesheet" href="(landing|boop|unlock)\.css\?v=\d+" \/>/g, "")
   // and bumps the cache-busting query on the two files it edited
-  .replace(/(style|app|landing|boop)\.css\?v=\d+/g, "$1.css?v=32")
+  .replace(/(style|app|landing|boop|unlock)\.css\?v=\d+/g, "$1.css?v=32")
   .replace(/app\.js\?v=\d+/, "app.js?v=32");
 if (localIndex !== remoteIndex) {
   const a = remoteIndex.split("\n");
