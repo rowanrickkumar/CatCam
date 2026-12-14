@@ -128,7 +128,7 @@ test("cat pack: memes and guide agree and are well formed", () => {
 // ---------------------------------------------------------------------------
 test("assets: pack memes, manifest and assets/cat agree, all files > 1KB", async () => {
   const referenced = [...new Set(Object.values(cat.memes).flat())];
-  assert.equal(referenced.length, 19, "the cat pack references exactly 19 files");
+  assert.equal(referenced.length, 20, "the cat pack references exactly 20 files");
 
   for (const name of referenced) {
     const info = await stat(path.join(catAssetDir, name)).catch(() => null);
@@ -159,7 +159,9 @@ test("assets: pack memes, manifest and assets/cat agree, all files > 1KB", async
     assert.ok(info && info.isFile(), `assets/cat/${poster} (video poster) is missing`);
   }
 
-  const expected = [...referenced, ...posters].sort();
+  // Real recordings named by the pack's `sounds` map also live in assets/cat.
+  const fileSounds = Object.values(cat.sounds || {}).filter((f) => typeof f === "string" && f);
+  const expected = [...referenced, ...posters, ...fileSounds].sort();
   assert.deepEqual(onDisk, expected, `assets/cat should hold exactly the files the app can show: ${expected.join(", ")}`);
   assert.deepEqual([...manifested].sort(), expected, "manifest.cat must match the pack's asset list plus video posters");
 });

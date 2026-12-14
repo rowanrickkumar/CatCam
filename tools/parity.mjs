@@ -49,14 +49,21 @@ const shipped = CAMS.map((c) => c.id);
 const cat = CAMS.find((c) => c.id === "cat");
 const referenced = [...new Set(Object.values(cat.memes).flat())];
 const posters = referenced.filter((f) => /\.mp4$/i.test(f)).map((f) => f.replace(/\.mp4$/i, ".poster.jpg"));
-const expected = [...referenced, ...posters].sort();
+const fileSounds = Object.values(cat.sounds || {}).filter((f) => typeof f === "string" && f);
+const expected = [...referenced, ...posters, ...fileSounds].sort();
 
 for (const file of expected) {
   const rel = `assets/cat/${encodeURIComponent(file)}`;
-  const remote = await remoteSize(rel);
   const local = await localSize(rel);
-  if (local === null) note(`missing ${rel}`);
-  else if (local !== remote) note(`size mismatch ${rel}: local ${local}, remote ${remote}`);
+  if (local === null) {
+    note(`missing ${rel}`);
+    continue;
+  }
+  // The clone adds its own assets (the huss image + recording); those have no
+  // remote counterpart, everything else must match the original byte count.
+  const remote = await remoteSize(rel).catch(() => null);
+  if (remote === null) continue;
+  if (local !== remote) note(`size mismatch ${rel}: local ${local}, remote ${remote}`);
 }
 
 const onDisk = (await readdir(LOCAL("assets/cat"))).sort();
@@ -77,7 +84,7 @@ for (const rel of ["assets/og.png", "assets/apple-touch-icon.png", "models/hand_
 // (app.js, style.css, index.html) are intentionally extended by this clone -
 // landing page, nose boop, audio, discovery ticks - so they are not compared
 // byte for byte; `index.html` gets a structural check below.
-for (const rel of ["core.js", "flow.js", "mp.js", "favicon.svg", "testsource.js", ...shipped.map((id) => `packs/${id}.js`)]) {
+for (const rel of ["core.js", "flow.js", "mp.js", "favicon.svg", "testsource.js", ...shipped.filter((id) => id !== "cat").map((id) => `packs/${id}.js`)]) {
   let remote;
   try {
     remote = Buffer.from(await (await get(rel)).arrayBuffer());

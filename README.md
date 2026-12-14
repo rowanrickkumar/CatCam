@@ -85,6 +85,13 @@ MediaPipe's runtime and WASM come from jsDelivr, pinned to `0.10.14`; the two
 `.task` models ship in `models/`, so the only network dependencies are the CDN
 and the display font.
 
+## Huss
+
+The pack also recognises the TikTok **"huss huss huss"** dribble: both hands
+bouncing like a basketball, three matched bounces inside 2.2 seconds. It is
+checked before every other gesture, shows `huss-cat.jpg`, and plays the real
+`huss.mp3` clip once (not synthesised). One hand alone never triggers it.
+
 ## Sound
 
 Every meme carries its own sound and loops it for as long as that meme is on

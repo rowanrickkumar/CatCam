@@ -1,7 +1,7 @@
 // Gesture Meme Cam: routing, camera, the per-frame detection loop, the
 // meme-switching debounce, and all the UI. Detection logic lives in
 // packs/*.js; MediaPipe loading in mp.js.
-import { CAMS, COMING_SOON } from "./packs/registry.js";
+import { CAMS, COMING_SOON } from "./packs/registry.js?v=2";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
@@ -198,6 +198,42 @@ const audio = createMemeAudio({
   sounds: SOUNDS,
   muted: store.get("sound", "1") === "0",
 });
+
+/* A few gestures use a real recording instead of a synth recipe (the pack's
+   `sounds` map names the file). Those play once, through an <audio> element,
+   and are stopped as soon as the meme leaves the screen. */
+const fileAudio = new Map();
+let fileAudioCurrent = null;
+
+function stopFileAudio() {
+  if (!fileAudioCurrent) return;
+  try {
+    fileAudioCurrent.pause();
+    fileAudioCurrent.currentTime = 0;
+  } catch {
+    /* already gone */
+  }
+  fileAudioCurrent = null;
+}
+
+function playFileAudio(url) {
+  if (!url || audio.muted) return;
+  let node = fileAudio.get(url);
+  if (!node) {
+    node = new Audio(url);
+    node.preload = "auto";
+    node.volume = 0.9;
+    fileAudio.set(url, node);
+  }
+  stopFileAudio();
+  try {
+    node.currentTime = 0;
+  } catch {
+    /* not loaded yet */
+  }
+  node.play().catch(() => {});
+  fileAudioCurrent = node;
+}
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -600,6 +636,17 @@ const imageCache = new Map();
 const videoCache = new Map();
 
 function preloadPack(pack) {
+  for (const [gesture, file] of Object.entries(pack.sounds || {})) {
+    if (typeof file !== "string" || !file) continue;
+    const url = assetUrl(pack.id, file);
+    if (!fileAudio.has(url)) {
+      const node = new Audio(url);
+      node.preload = "auto";
+      node.volume = 0.9;
+      fileAudio.set(url, node);
+    }
+    void gesture;
+  }
   for (const files of Object.values(pack.memes)) {
     for (const f of files) {
       const url = assetUrl(pack.id, f);
@@ -664,9 +711,18 @@ function showGesture(gesture) {
        tail still scheduled inside the lookahead window;
      - a newly registered gesture gets a short notification blip;
      - a gesture found for the first time gets the distinct level-up cue. */
+  const fileSound = a.pack.sounds && a.pack.sounds[gesture];
   if (gesture === a.pack.defaultGesture) {
     audio.stop();
+    stopFileAudio();
+  } else if (typeof fileSound === "string" && fileSound) {
+    audio.stop();
+    if (gesture !== previous) {
+      audio.cue(fresh ? "unlock" : "register");
+      playFileAudio(assetUrl(a.pack.id, fileSound));
+    }
   } else {
+    stopFileAudio();
     if (gesture !== previous) {
       // The cue lands first, then the meme's own phrase plays once and decays.
       audio.cue(fresh ? "unlock" : "register");
@@ -852,6 +908,7 @@ function soundBtn() {
   }, "Sound");
   b.addEventListener("click", () => {
     audio.setMuted(!audio.muted);
+    if (audio.muted) stopFileAudio();
     store.set("sound", audio.muted ? "0" : "1");
     b.setAttribute("aria-pressed", String(!audio.muted));
     // Unmuting mid-meme should sound the meme that is on screen right now.
