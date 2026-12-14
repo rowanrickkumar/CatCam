@@ -7,7 +7,7 @@ import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
 import { renderLanding } from "./landing.js?v=5";
 import { mountBoop } from "./boop.js?v=5";
-import { createMemeAudio } from "./audio.js?v=2";
+import { createMemeAudio } from "./audio.js?v=3";
 import { SOUNDS } from "./sounds.js?v=2";
 import { mountUnlock } from "./unlock.js?v=2";
 
@@ -622,6 +622,7 @@ function preloadPack(pack) {
 function showGesture(gesture) {
   const a = active;
   if (!a) return;
+  const previous = a.current;
   a.current = gesture;
   const fresh = rememberGesture(gesture);
   if (fresh && a.ui.unlock) a.ui.unlock.setCount(foundCount(a.pack));
@@ -658,9 +659,17 @@ function showGesture(gesture) {
 
   for (const li of a.ui.guideList.children) li.classList.toggle("active", li.dataset.gesture === gesture);
 
-  // The waiting cat is silent; every other gesture loops its own sound for as
-  // long as it is the one on screen.
-  audio.play(gesture);
+  /* Sound rules:
+     - the waiting cat is completely silent, and returning to it hard-cuts any
+       tail still scheduled inside the lookahead window;
+     - a newly registered gesture gets a short notification blip;
+     - a gesture found for the first time gets the distinct level-up cue. */
+  if (gesture === a.pack.defaultGesture) {
+    audio.stop();
+  } else {
+    if (gesture !== previous) audio.cue(fresh ? "unlock" : "register");
+    audio.play(gesture);
+  }
 
   if (fresh && gesture !== a.pack.defaultGesture) {
     const label = a.pack.guide[gesture]?.[0] || gesture;

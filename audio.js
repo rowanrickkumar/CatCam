@@ -486,6 +486,68 @@ export function createMemeAudio({ sounds, muted = false } = {}) {
     }
   }
 
+  /* One-shot UI cues. Short, never looping: a two-note notification blip when
+     a gesture registers, and a rising "level up" arpeggio when one is found for
+     the first time. Both are original synthesis; the reference points are the
+     Discord/iPhone notification blip and the level-up fanfare used in meme
+     edits, not any recorded clip. */
+  const CUES = {
+    register: {
+      gain: 0.55,
+      voices: [
+        { wave: "triangle", at: 0, dur: 0.07, from: 988, to: 1319, gain: 0.5, curve: "linear" },
+        { wave: "sine", at: 0.075, dur: 0.12, from: 1319, to: 1568, gain: 0.42, curve: "linear" },
+      ],
+    },
+    unlock: {
+      gain: 0.7,
+      voices: [
+        { wave: "triangle", at: 0, dur: 0.09, from: 784, gain: 0.45, curve: "linear" },
+        { wave: "triangle", at: 0.09, dur: 0.09, from: 988, gain: 0.45, curve: "linear" },
+        { wave: "triangle", at: 0.18, dur: 0.09, from: 1175, gain: 0.45, curve: "linear" },
+        { wave: "sine", at: 0.27, dur: 0.34, from: 1568, to: 1568, gain: 0.5, curve: "exp" },
+        { noise: true, at: 0.24, dur: 0.28, gain: 0.16, band: 5200, q: 0.9 },
+      ],
+    },
+  };
+
+  /**
+   * Play a one-shot cue. Returns false when there is nothing to play (no
+   * context yet, muted, hidden tab, unknown cue) so callers never need guards.
+   */
+  function cue(name) {
+    if (destroyed || mutedNow || !ctx || documentHidden()) return false;
+    const recipe = CUES[name];
+    if (!recipe || !Array.isArray(recipe.voices)) return false;
+
+    const bus = ctx.createGain();
+    bus.gain.value = clampGain(recipe.gain, 1) * recipeTrim(recipe);
+    bus.connect(master);
+    buses.add(bus);
+
+    const at = ctx.currentTime + START_DELAY;
+    for (const voice of recipe.voices) spawnVoice(voice, at, bus);
+
+    const life = recipe.voices.reduce(
+      (max, voice) => Math.max(max, (voice.at || 0) + (voice.dur || 0)),
+      0.2,
+    );
+    const handle = setTimeout(() => {
+      cleanupTimers.delete(handle);
+      for (const record of [...liveVoices]) {
+        if (record.bus === bus) removeVoice(record, true);
+      }
+      try {
+        bus.disconnect();
+      } catch {
+        // already gone
+      }
+      buses.delete(bus);
+    }, (life + 0.25) * 1000);
+    cleanupTimers.add(handle);
+    return true;
+  }
+
   function stopTimer() {
     if (timer !== null) {
       clearInterval(timer);
@@ -656,7 +718,10 @@ export function createMemeAudio({ sounds, muted = false } = {}) {
   function stop() {
     if (destroyed) return;
     current = null;
-    silence(STOP_FADE);
+    // Hard cut: cancel the voices already scheduled inside the lookahead window
+    // so switching back to the waiting cat leaves no tail behind it.
+    clearScheduled(null, 0);
+    silence(0);
   }
 
   function setMuted(next) {
@@ -728,6 +793,7 @@ export function createMemeAudio({ sounds, muted = false } = {}) {
   return {
     unlock,
     play,
+    cue,
     stop,
     setMuted,
     destroy,

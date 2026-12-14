@@ -115,3 +115,15 @@ test("the camera surfaces the gesture list after 20 idle seconds", async () => {
   // it must not count or include the waiting cat
   assert.match(js, /buildGuidePop[\s\S]{0,220}pack\.defaultGesture/);
 });
+
+test("sound: silent waiting cat, blip on register, fanfare on first find", async () => {
+  const app = await read("app.js");
+  assert.match(app, /if \(gesture === a\.pack\.defaultGesture\) \{\s*audio\.stop\(\);/);
+  assert.match(app, /audio\.cue\(fresh \? "unlock" : "register"\)/);
+
+  const engine = await read("audio.js");
+  assert.match(engine, /const CUES = \{[\s\S]*register:[\s\S]*unlock:/);
+  assert.match(engine, /function cue\(name\)/);
+  // returning to the default must cancel already-scheduled lookahead voices
+  assert.match(engine, /function stop\(\) \{[\s\S]*clearScheduled\(null, 0\);/);
+});
