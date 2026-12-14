@@ -7,8 +7,8 @@ import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
 import { renderLanding } from "./landing.js?v=5";
 import { mountBoop } from "./boop.js?v=5";
-import { createMemeAudio } from "./audio.js?v=3";
-import { SOUNDS } from "./sounds.js?v=2";
+import { createMemeAudio } from "./audio.js?v=4";
+import { SOUNDS } from "./sounds.js?v=3";
 import { mountUnlock } from "./unlock.js?v=2";
 
 const $ = (sel, root = document) => root.querySelector(sel);

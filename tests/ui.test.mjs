@@ -122,8 +122,11 @@ test("sound: silent waiting cat, blip on register, fanfare on first find", async
   assert.match(app, /audio\.cue\(fresh \? "unlock" : "register"\)/);
 
   const engine = await read("audio.js");
-  assert.match(engine, /const CUES = \{[\s\S]*register:[\s\S]*unlock:/);
-  assert.match(engine, /function cue\(name\)/);
+  const data = await read("sounds.js");
+  // cue recipes live with the rest of the sound design now
+  assert.match(data, /export const CUE_SOUNDS = \{[\s\S]*?register:[\s\S]*?unlock:/);
+  assert.match(engine, /CUE_SOUNDS/);
+  assert.match(engine, /function cue\(name/);
   // returning to the default must cancel already-scheduled lookahead voices
   assert.match(engine, /function stop\(\) \{[\s\S]*clearScheduled\(null, 0\);/);
 });
