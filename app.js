@@ -1,7 +1,7 @@
 // Gesture Meme Cam: routing, camera, the per-frame detection loop, the
 // meme-switching debounce, and all the UI. Detection logic lives in
 // packs/*.js; MediaPipe loading in mp.js.
-import { CAMS, COMING_SOON } from "./packs/registry.js?v=2";
+import { CAMS, COMING_SOON } from "./packs/registry.js?v=3";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";

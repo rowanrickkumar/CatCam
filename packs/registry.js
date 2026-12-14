@@ -4,7 +4,7 @@
 //   1. copy its images into assets/<id>/ and add them to assets/manifest.json
 //   2. write packs/<id>.js exporting { id, name, needs, memes, guide, createDetector }
 //   3. import it here and add it to CAMS
-import cat from "./cat.js?v=2";
+import cat from "./cat.js?v=3";
 
 export const CAMS = [cat];
 

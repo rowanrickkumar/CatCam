@@ -408,7 +408,7 @@ export default {
   needs: { blendshapes: true, flow: true },
   debounce: { mode: "streak", stableFrames: 5, fallbackMs: 600 },
   memes: {
-    hussCat: ["huss-cat.jpg"],
+    hussCat: ["huss-cat-2.jpg"],
     spinCat: ["spin cat.mp4"],
     huhCat: ["huh.png"],
     sideEyeCat: ["side eye cat.jpg"],
