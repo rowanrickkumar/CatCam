@@ -4,9 +4,13 @@
    and the only tokens consumed are the real ones from style.css.
 
    z-order on the cam page:
-     canvas (auto)  <  .unlock 1  <  .cam-overlay 2  <  .game-start 4  <
+     canvas (auto)  <  .game-start 1  <  .unlock 1  <  .cam-overlay 2  <
      .game-hud 5  <  .panel-tab 5  <  .panel 6
-   The start card begins below the 38px unlock strip (top: calc(50% + 19px))
+   The start card is deliberately below .cam-overlay: until the camera is
+   granted, the "Allow camera" prompt must stay clickable, and game.js mounts
+   the card immediately. The app removes the overlay once the camera runs, so
+   the card only becomes visible against the live video.
+   The card also begins below the 38px unlock strip (top: calc(50% + 19px))
    so the bar is never covered, and the HUD sits at 48px, under it and above
    the card. The loading overlay is 280: above the boot wipe (200) and the
    idle guide pop (250), below the celebration (300).
@@ -48,7 +52,7 @@
 
 .game-start {
   position: absolute;
-  z-index: 4;
+  z-index: 1; /* below .cam-overlay 2, so the camera prompt stays clickable */
   top: calc(50% + 19px); /* clear the 38px unlock bar */
   left: 50%;
   width: min(420px, calc(100% - 32px));
@@ -874,4 +878,11 @@
   .game-again:hover::after {
     transform: none;
   }
+}
+
+/* While the camera gate is up, its Allow button owns the pane: the game card
+   would otherwise sit on top of it and make the gate unclickable. */
+.cam-pane.is-gated .game-start,
+.cam-pane.is-gated .game-hud {
+  display: none;
 }

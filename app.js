@@ -942,6 +942,7 @@ function renderCam(pack) {
     overlay,
     hud
   );
+  camPane.classList.add("is-gated");
   const memePane = el("div", { class: "pane meme-pane loading" });
 
   const guideList = el(
@@ -1064,6 +1065,7 @@ function renderCam(pack) {
     }
     if (!active || active.pack !== pack) return;
     overlay.remove();
+    camPane.classList.remove("is-gated");
     camPane.prepend(engine.frame);
     startLoop();
   };
