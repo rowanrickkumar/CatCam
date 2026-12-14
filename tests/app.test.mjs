@@ -128,7 +128,7 @@ test("cat pack: memes and guide agree and are well formed", () => {
 // ---------------------------------------------------------------------------
 test("assets: pack memes, manifest and assets/cat agree, all files > 1KB", async () => {
   const referenced = [...new Set(Object.values(cat.memes).flat())];
-  assert.equal(referenced.length, 20, "the cat pack references exactly 20 files");
+  assert.equal(referenced.length, 19, "the cat pack references exactly 19 files");
 
   for (const name of referenced) {
     const info = await stat(path.join(catAssetDir, name)).catch(() => null);

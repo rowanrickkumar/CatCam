@@ -210,7 +210,7 @@ function functionBody(source, name) {
 // 1. data shape
 // ---------------------------------------------------------------------------
 test("sounds: keys are exactly the pack's non-default gestures", () => {
-  assert.equal(GESTURES.length, 17, "cat pack exposes 17 gestures (16 synth + huss)");
+  assert.equal(GESTURES.length, 16, "cat pack should still expose 16 gestures");
   assert.equal(EXPECTED_KEYS.length, 15, "15 gestures need a sound recipe");
   assert.equal(SOUND_KEYS.length, 15, `SOUNDS should have 15 recipes, found ${SOUND_KEYS.length}`);
   assert.deepEqual([...SOUND_KEYS].sort(), EXPECTED_KEYS, "SOUNDS keys must match the pack minus default");
@@ -900,7 +900,7 @@ test("regression: audio.js takes cue recipes from sounds.js", () => {
 });
 
 test("pack: still 16 gestures with default as the silent resting state", () => {
-  assert.equal(GESTURES.length, 17, `expected 17 gestures, found ${GESTURES.length}: ${GESTURES.join(", ")}`);
+  assert.equal(GESTURES.length, 16, `expected 16 gestures, found ${GESTURES.length}: ${GESTURES.join(", ")}`);
   assert.equal(cat.defaultGesture, "default", "the pack's default gesture must remain \"default\"");
   assert.ok(Object.hasOwn(cat.memes, "default"), "default must exist in memes");
   assert.ok(Object.hasOwn(cat.guide, "default"), "default must exist in guide");
