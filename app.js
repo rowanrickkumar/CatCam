@@ -703,6 +703,8 @@ function showGesture(gesture) {
   media.classList.add("swap");
   if (!media.isConnected) pane.prepend(media);
   if (media.tagName === "VIDEO") pane.classList.remove("loading");
+  // Lets CSS add per-gesture character (the huss cat bobs like an emote).
+  pane.dataset.gesture = gesture;
 
   for (const li of a.ui.guideList.children) li.classList.toggle("active", li.dataset.gesture === gesture);
 

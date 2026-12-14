@@ -1655,3 +1655,20 @@ body.is-booting { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .guide-pop { transition: none; }
 }
+
+/* The huss cat is treated as an emote: a short bob on the beat instead of a
+   video file. 0.6s ≈ the bounce cadence of the huss clip. */
+@keyframes huss-bob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-2.2%) scale(1.015); }
+  70% { transform: translateY(0.6%) scale(0.995); }
+}
+
+.meme-pane[data-gesture="hussCat"] .meme-media {
+  animation: huss-bob 0.6s var(--ease) infinite;
+  transform-origin: 50% 80%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meme-pane[data-gesture="hussCat"] .meme-media { animation: none; }
+}

@@ -212,11 +212,26 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
   demoVideo.setAttribute("width", "720");
   demoVideo.setAttribute("height", "1280");
   demoVideo.setAttribute("aria-label", "Short demo of the gesture camera");
+  // The clip is made later: until assets/tutorial.mp4 exists, keep the frame
+  // and show a reserved placeholder instead of a broken player or a gap.
+  const demoPlaceholder = el("div", "landing-demo-placeholder");
+  demoPlaceholder.append(
+    el("span", "landing-demo-play", "▶"),
+    el("p", "landing-demo-holder-title", "Tutorial video coming soon"),
+    el("p", "landing-demo-holder-copy", "A 15-second walkthrough of the gestures will live here."),
+  );
+
+  demoVideo.hidden = true;
   demoVideo.addEventListener("error", () => {
-    demoSection.hidden = true;
+    demoVideo.hidden = true;
+    demoPlaceholder.hidden = false;
+  });
+  demoVideo.addEventListener("loadeddata", () => {
+    demoVideo.hidden = false;
+    demoPlaceholder.hidden = true;
   });
 
-  demoFigure.append(demoVideo, el("figcaption", "landing-demo-cap", "The same gestures you can try below."));
+  demoFigure.append(demoVideo, demoPlaceholder, el("figcaption", "landing-demo-cap", "The same gestures you can try below."));
   demoSection.append(demoHead, demoFigure);
 
   // ---------------------------------------------------------------- tutorial

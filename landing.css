@@ -1641,3 +1641,56 @@ svg.landing-start-btn-icon {
     max-width: min(360px, 88vw);
   }
 }
+
+/* Reserved frame for the tutorial clip until the file exists. Same footprint
+   as the video so the page does not reflow when it lands. */
+.landing-demo-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  padding: 24px;
+  text-align: center;
+  border: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--landing-accent, #e0803a) 10%, transparent), transparent 62%),
+    var(--paper-2);
+}
+
+.landing-demo-placeholder[hidden] { display: none; }
+
+.landing-demo-video[hidden] { display: none; }
+
+.landing-demo-play {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 2px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  color: var(--ink-2, var(--ink));
+  font-size: 15px;
+  line-height: 1;
+  padding-left: 3px;
+}
+
+.landing-demo-holder-title {
+  margin: 0;
+  font-family: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.landing-demo-holder-copy {
+  max-width: 30ch;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
