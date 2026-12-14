@@ -95,3 +95,23 @@ test("landing maps every picture to its gesture", async () => {
   assert.match(js, /pack\.defaultGesture/);
   assert.match(js, /filter\(\(key\) => key !== resting\)/);
 });
+
+test("the hero boops itself after five idle seconds", async () => {
+  const js = await read("boop.js");
+  assert.match(js, /const AUTO_BOOP_AT = 5000/);
+  assert.match(js, /const IDLE_FLIGHT_AT = 3760/);
+  // the idle tap must start the camera through the same callback as a click
+  const auto = js.slice(js.indexOf("autoBoopTimer = setTimeout"));
+  assert.match(auto, /fire\(\)/);
+});
+
+test("the camera surfaces the gesture list after 20 idle seconds", async () => {
+  const js = await read("app.js");
+  assert.match(js, /const IDLE_AFTER_MS = 20000/);
+  assert.match(js, /guide-pop/);
+  assert.match(js, /gp-row/);
+  // a new find resets the idle clock and dismisses the card
+  assert.match(js, /if \(fresh\) \{\s*idleSince = performance\.now\(\);\s*hideGuidePop\(\);/);
+  // it must not count or include the waiting cat
+  assert.match(js, /buildGuidePop[\s\S]{0,220}pack\.defaultGesture/);
+});

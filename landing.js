@@ -393,9 +393,9 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
   // ---------------------------------------------------------------- foot
   const foot = el("footer", "landing-foot");
   foot.append(
-    document.createTextNode(
-      "Original concept and art: catherinee.md. Camera video is processed on this device and never uploaded."
-    )
+    document.createTextNode("Built by "),
+    el("a", { href: "https://github.com/rowanrickkumar", target: "_blank", rel: "noopener", text: "rowanrickkumar" }),
+    document.createTextNode(". Camera video is processed on this device and never uploaded.")
   );
 
   // ---------------------------------------------------------------- assemble

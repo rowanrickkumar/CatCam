@@ -141,5 +141,4 @@ needs to change.
 
 ## Credit
 
-Original concept and art: [catherinee.md](https://instagram.com/catherinee.md) —
-Gesture Meme Cam. This deployment is that cam, trimmed to a single character.
+Built by [rowanrickkumar](https://github.com/rowanrickkumar).

@@ -5,8 +5,8 @@ import { CAMS, COMING_SOON } from "./packs/registry.js";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
-import { renderLanding } from "./landing.js?v=3";
-import { mountBoop } from "./boop.js?v=3";
+import { renderLanding } from "./landing.js?v=4";
+import { mountBoop } from "./boop.js?v=4";
 import { createMemeAudio } from "./audio.js?v=2";
 import { SOUNDS } from "./sounds.js?v=2";
 import { mountUnlock } from "./unlock.js?v=2";
@@ -19,9 +19,7 @@ const root = document.documentElement;
 
 // Credits shown at the bottom of the home page. Leave a value "" to hide that link.
 const CREDITS = {
-  instagram: "catherinee.md",
-  email: "",
-  coffee: "https://www.buymeacoffee.com/catherinee.md",
+  github: "rowanrickkumar",
 };
 
 const HAND_CONNECTIONS = [
@@ -57,6 +55,92 @@ export function assetUrl(cam, file) {
 
 const isVideo = (file) => /\.mp4$/i.test(file);
 const thumbFile = (file) => (isVideo(file) ? file.replace(/\.mp4$/i, ".poster.jpg") : file);
+
+/* -------------------------------------------------- idle gesture popup
+   If the visitor has not unlocked anything for a while, the gesture list
+   surfaces itself in the middle of the screen, semi-transparent, so the next
+   move is obvious without opening the panel. */
+const IDLE_AFTER_MS = 20000;
+const IDLE_VISIBLE_MS = 12000;
+let idleTimer = 0;
+let idleSince = 0;
+let idleHideTimer = 0;
+
+function buildGuidePop(pack) {
+  const counted = Object.keys(pack.guide || {}).filter((k) => k !== pack.defaultGesture);
+  const rows = counted.map((key, index) => {
+    const name = pack.guide[key]?.[0] || key;
+    const how = pack.guide[key]?.[1] || "";
+    const thumb = pack.memes[key]?.[0] ? assetUrl(pack.id, thumbFile(pack.memes[key][0])) : "";
+    const row = el(
+      "li",
+      { class: `gp-row${found.has(key) ? " is-found" : ""}` },
+      el("span", { class: "gp-num", text: String(index + 1) }),
+      thumb ? el("img", { class: "gp-thumb", src: thumb, alt: "", loading: "lazy" }) : el("span", { class: "gp-thumb is-empty" }),
+      el("span", { class: "gp-body" },
+        el("span", { class: "gp-name", text: name }),
+        el("span", { class: "gp-how", text: how })),
+      el("span", { class: "gp-tick", "aria-hidden": "true", text: found.has(key) ? "✓" : "" })
+    );
+    return row;
+  });
+
+  const close = el("button", { class: "gp-close", type: "button" }, "Keep going");
+  const pop = el(
+    "div",
+    { class: "guide-pop", role: "dialog", "aria-modal": "false", "aria-label": "Gestures you can try" },
+    el(
+      "div",
+      { class: "gp-card" },
+      el("p", { class: "gp-kicker", text: "Nothing new for a while" }),
+      el("h2", { class: "gp-title", text: pack.name }),
+      el("p", { class: "gp-lede", text: "Try one of these. Hold it for a moment and the meme switches." }),
+      el("ul", { class: "gp-list" }, rows),
+      close
+    )
+  );
+  close.addEventListener("click", hideGuidePop);
+  pop.addEventListener("click", (event) => {
+    if (event.target === pop) hideGuidePop();
+  });
+  return pop;
+}
+
+function showGuidePop() {
+  if (!active || !active.ui.guidePop) return;
+  idleSince = performance.now();
+  active.ui.guidePop.classList.add("show");
+  if (idleHideTimer) clearTimeout(idleHideTimer);
+  idleHideTimer = window.setTimeout(hideGuidePop, IDLE_VISIBLE_MS);
+}
+
+function hideGuidePop() {
+  if (idleHideTimer) {
+    clearTimeout(idleHideTimer);
+    idleHideTimer = 0;
+  }
+  const pop = active && active.ui.guidePop;
+  if (pop) pop.classList.remove("show");
+}
+
+function startIdleWatch() {
+  clearInterval(idleTimer);
+  idleSince = performance.now();
+  idleTimer = window.setInterval(() => {
+    if (!active || !engine.running) return;
+    if (document.querySelector(".unlock-screen")) return;
+    if (active.ui.guidePop?.classList.contains("show")) return;
+    if (performance.now() - idleSince < IDLE_AFTER_MS) return;
+    showGuidePop();
+  }, 1000);
+}
+
+function stopIdleWatch() {
+  clearInterval(idleTimer);
+  idleTimer = 0;
+  if (idleHideTimer) clearTimeout(idleHideTimer);
+  idleHideTimer = 0;
+}
 
 /* ---------------------------------------------------- discovery (gamified)
    Every gesture the visitor has actually seen is remembered, so the landing
@@ -215,6 +299,7 @@ nav.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  hideGuidePop();
   closeMobileSidebar();
   if (root.dataset.panel === "open") $(".panel-tab")?.click();
 });
@@ -540,6 +625,10 @@ function showGesture(gesture) {
   a.current = gesture;
   const fresh = rememberGesture(gesture);
   if (fresh && a.ui.unlock) a.ui.unlock.setCount(foundCount(a.pack));
+  if (fresh) {
+    idleSince = performance.now();
+    hideGuidePop();
+  }
   const files = a.pack.memes[gesture] || a.pack.memes[a.pack.defaultGesture];
   const file = files[Math.floor(Math.random() * files.length)];
   const url = assetUrl(a.pack.id, file);
@@ -605,26 +694,24 @@ function camIcon() {
   return svg('<rect x="2.5" y="5.5" width="11" height="9" rx="2"/><path d="m13.5 9 4-2.5v7l-4-2.5"/>');
 }
 
-function igUrl() {
-  return `https://instagram.com/${encodeURIComponent(CREDITS.instagram)}`;
+function githubUrl() {
+  return `https://github.com/${encodeURIComponent(CREDITS.github)}`;
 }
 
 function requestNote() {
   return el(
     "p",
     { class: "request-note" },
-    "Have a request? DM ",
-    el("a", { href: igUrl(), target: "_blank", rel: "noopener", text: CREDITS.instagram }),
-    " on Instagram."
+    "Have a request? Open an issue on ",
+    el("a", { href: githubUrl(), target: "_blank", rel: "noopener", text: "GitHub" }),
+    "."
   );
 }
 
 // credits: one line of plain links, centred in the top bar on every page
 function mountCredits() {
   const ext = { target: "_blank", rel: "noopener" };
-  const parts = [el("span", {}, "Made by ", el("a", { href: igUrl(), ...ext, text: `@${CREDITS.instagram}` }))];
-  if (CREDITS.email) parts.push(el("a", { href: `mailto:${CREDITS.email}`, text: "Email" }));
-  if (CREDITS.coffee) parts.push(el("a", { href: CREDITS.coffee, ...ext, text: "Buy me a coffee" }));
+  const parts = [el("span", {}, "Made by ", el("a", { href: githubUrl(), ...ext, text: CREDITS.github }))];
   const credits = el("aside", { class: "credits-float", "aria-label": "Credits" });
   parts.forEach((part, i) => {
     if (i) credits.append(el("span", { "aria-hidden": "true", text: "·" }));
@@ -883,9 +970,11 @@ function renderCam(pack) {
   closeBtn.addEventListener("click", () => setPanel(false));
   setPanel(store.get("panel", "closed") === "open");
 
-  view.replaceChildren(el("div", { class: "stage" }, camPane, memePane), tab, panel);
-
   const counted = countedGestures(pack);
+  const guidePop = buildGuidePop(pack);
+
+  view.replaceChildren(el("div", { class: "stage" }, camPane, memePane), tab, panel, guidePop);
+
   const unlock = camPane ? mountUnlock(camPane, {
     total: counted.length,
     count: foundCount(pack),
@@ -900,7 +989,7 @@ function renderCam(pack) {
   active = {
     pack,
     detector: pack.createDetector(),
-    ui: { camPane, memePane, guideList, hud, overlay, status, unlock },
+    ui: { camPane, memePane, guideList, hud, overlay, status, unlock, guidePop },
     current: null,
     candidate: pack.defaultGesture,
     streak: 0,
@@ -951,12 +1040,14 @@ function renderCam(pack) {
 function startLoop() {
   if (engine.running) return;
   engine.running = true;
+  startIdleWatch();
   engine.lastVideoTime = -1;
   requestAnimationFrame(tick);
 }
 
 function stopLoop() {
   engine.running = false;
+  stopIdleWatch();
   if (active && active.ui.unlock) active.ui.unlock.destroy();
   active = null;
   audio.stop();

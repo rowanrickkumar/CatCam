@@ -13,9 +13,12 @@
 // these percentages are also the percentages of the visible photo.
 const NOSE = { x: 49.8, y: 45.8 };
 
-const HINT_DELAY = 900; // first idle play, ms after mount
-const HINT_EVERY = 3600; // then one every 3.6 s
-const HINT_PLAYS = 4; // stop hinting after four plays
+/* Idle demo: if nobody touches the page, the hand flies in and taps the nose
+   at the five-second mark, and that tap starts the camera itself. The flight is
+   two seconds with the contact at 62%, so it has to launch at ~3.76 s for the
+   fingertip to land on the nose at 5 s. */
+const IDLE_FLIGHT_AT = 3760; // ms after mount: launch the flight
+const AUTO_BOOP_AT = 5000; // ms after mount: contact, and the camera opens
 const HINT_FLIGHT_MS = 2000; // keep .is-hinting for one full flight
 const BOOP_DELAY = 180; // let the tap land before the wipe starts
 
@@ -68,9 +71,8 @@ export function mountBoop(host, opts) {
   let destroyed = false;
   let done = false; // the nose has been activated; onBoop is claimed
   let fired = false; // onBoop has actually run
-  let plays = 0;
-  let firstTimer = null;
-  let hintTimer = null;
+  let idleFlightTimer = null;
+  let autoBoopTimer = null;
   let hintOffTimer = null;
   let boopTimer = null;
 
@@ -147,52 +149,52 @@ export function mountBoop(host, opts) {
     root.classList.add(className);
   }
 
-  // Stop scheduling new hint flights without cutting short the one in flight.
-  function stopScheduling() {
-    if (firstTimer !== null) {
-      clearTimeout(firstTimer);
-      firstTimer = null;
+  function clearTimers() {
+    if (idleFlightTimer !== null) {
+      clearTimeout(idleFlightTimer);
+      idleFlightTimer = null;
     }
-    if (hintTimer !== null) {
-      clearInterval(hintTimer);
-      hintTimer = null;
+    if (autoBoopTimer !== null) {
+      clearTimeout(autoBoopTimer);
+      autoBoopTimer = null;
     }
-  }
-
-  function stopHint() {
-    stopScheduling();
     if (hintOffTimer !== null) {
       clearTimeout(hintOffTimer);
       hintOffTimer = null;
     }
+  }
+
+  function stopHint() {
+    clearTimers();
     root.classList.remove("is-hinting");
   }
 
-  function hintPlay() {
-    if (destroyed || done) {
-      stopHint();
-      return;
-    }
-    plays += 1;
-    restartClass("is-hinting");
-    if (hintOffTimer !== null) clearTimeout(hintOffTimer);
-    hintOffTimer = setTimeout(() => {
-      hintOffTimer = null;
-      root.classList.remove("is-hinting");
-    }, HINT_FLIGHT_MS);
-    // The fourth flight still gets to finish; only future plays stop.
-    if (plays >= HINT_PLAYS) stopScheduling();
-  }
-
+  /* One flight, one tap, then the camera. Any real interaction calls
+     activate(), which cancels these timers first. */
   function startHint() {
-    if (reduce || done) return;
-    firstTimer = setTimeout(() => {
-      firstTimer = null;
-      if (destroyed || done) return;
-      hintPlay();
-      if (destroyed || done || plays >= HINT_PLAYS) return;
-      hintTimer = setInterval(hintPlay, HINT_EVERY);
-    }, HINT_DELAY);
+    if (done || destroyed) return;
+
+    if (!reduce) {
+      idleFlightTimer = setTimeout(() => {
+        idleFlightTimer = null;
+        if (destroyed || done) return;
+        restartClass("is-hinting");
+        hintOffTimer = setTimeout(() => {
+          hintOffTimer = null;
+          root.classList.remove("is-hinting");
+        }, HINT_FLIGHT_MS);
+      }, IDLE_FLIGHT_AT);
+    }
+
+    autoBoopTimer = setTimeout(() => {
+      autoBoopTimer = null;
+      if (destroyed || done || fired) return;
+      done = true;
+      clearTimers();
+      root.classList.remove("is-hinting");
+      restartClass("is-booping");
+      fire();
+    }, AUTO_BOOP_AT);
   }
 
   // -------------------------------------------------------------- activation

@@ -1500,3 +1500,158 @@ body.is-booting { overflow: hidden; }
 }
 
 .guide-item.just-found .guide-name::after { content: "✓"; }
+
+/* ==========================================================================
+   Idle gesture popup: surfaces the cheat sheet in the middle of the screen
+   after 20s without a new unlock. Deliberately translucent so the camera
+   keeps showing through it.
+   ========================================================================== */
+.guide-pop {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: grid;
+  place-items: center;
+  padding: clamp(14px, 3.5vw, 40px);
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 260ms var(--ease), visibility 0s linear 260ms;
+}
+
+.guide-pop.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 260ms var(--ease), visibility 0s linear 0s;
+}
+
+.gp-card {
+  width: min(900px, 100%);
+  max-height: 84vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(18px, 2.4vw, 30px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  box-shadow: 0 36px 90px -44px rgba(0, 0, 0, 0.55);
+}
+
+.gp-kicker {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gp-title {
+  margin: 6px 0 0;
+  font-family: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(24px, 3.4vw, 34px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.gp-lede {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.gp-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin: 16px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.gp-row {
+  display: grid;
+  grid-template-columns: 2ch 40px minmax(0, 1fr) 1.2ch;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gp-row.is-found { opacity: 0.5; }
+
+.gp-num {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gp-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+}
+
+.gp-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+
+.gp-name {
+  font-family: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.gp-how {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.gp-tick {
+  font-size: 12px;
+  color: var(--accent, #e0803a);
+  text-align: right;
+}
+
+.gp-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gp-close:hover { background: color-mix(in srgb, var(--ink) 88%, var(--paper)); }
+
+.gp-close:focus-visible {
+  outline: 2px solid var(--accent, #e0803a);
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .gp-list { grid-template-columns: minmax(0, 1fr); }
+  .gp-card { max-height: 82vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-pop { transition: none; }
+}
