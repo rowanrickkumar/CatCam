@@ -9,13 +9,14 @@ the video never leaves the device and there is no backend, no account, no upload
 ## The page
 
 One page, top to bottom: a hero where a cartoon hand flies in and boops the
-cat's nose — that is the start button — then a short tutorial that shows every
-gesture the cam knows (grouped by face-only, two hands, one hand, motion), then
-the full set of images it can produce, then a pointer back to the nose.
+cat's nose: that is the start button: then how it works, a reserved frame for
+a short tutorial video, a tutorial that shows every gesture the cam knows
+(grouped by face-only, two hands, one hand, motion), the full set of images it
+can produce, a cheat sheet, then a pointer back to the nose.
 
 Bopping the nose (click, tap, Enter or Space on the focusable hotspot) wipes the
 screen in the accent colour and drops you straight into the camera with capture
-already running — no second click, no "Allow camera" press.
+already running: no second click, no "Allow camera" press.
 
 Gestures you have triggered are remembered, so the tutorial ticks off what you
 have found and the counter climbs out of 16. A first sighting gets a small
@@ -46,13 +47,13 @@ period returns to the poker cat.
 
 ## The cam
 
-`packs/cat.js` — "Meowmeowcatcam", 16 gestures. Detector order (first match
+`packs/cat.js`: "Meowmeowcatcam", 16 gestures. Detector order (first match
 wins): spin, then no-hand face poses (huh, side eye, side eye down), mouth open,
 two-hand poses (fingers together, hands on head, crash out, dance), and one-hand
 poses (fist, rockstar, shhh, one finger up, hand over face, hand stretched out),
 falling back to the poker cat.
 
-Every threshold is a dimensionless ratio — palm length or face width — so it
+Every threshold is a dimensionless ratio: palm length or face width: so it
 does not care how far you sit from the camera or how big your hands are.
 Meme files live in `assets/cat/`; the mapping from gesture to file is the
 `memes` table at the bottom of the pack, and the on-screen wording is `guide`.
@@ -87,10 +88,10 @@ and the display font.
 
 ## Sound
 
-Every meme carries its own sound and loops it for as long as that meme is on
-screen; the waiting cat stays silent, which is what makes the next hit land.
+Every meme carries its own sound and plays it once when the meme appears; the
+waiting cat stays silent, which is what makes the next hit land.
 The sounds are synthesised in the browser with the Web Audio API from original
-recipes in `sounds.js` — a vine-boom sub thump for *huh*, a record scratch for
+recipes in `sounds.js`: a vine-boom sub thump for *huh*, a record scratch for
 *side eye*, a sad trombone for *hands on head*, a doorbell for *one finger up*,
 a cartoon boing for *hand stretched out*. Nothing is sampled, downloaded or
 licensed, so there is no third-party audio and no copyright exposure. The
@@ -103,19 +104,20 @@ arrives exactly with the first meme.
 
 The camera view carries a thin progress bar across the top of the cam pane:
 how many of the **15** counted gestures you have triggered. The waiting cat
-(`pokercat`, the `default` gesture) never counts — it is the rest state, not an
+(`pokercat`, the `default` gesture) never counts: it is the rest state, not an
 unlock. The count persists in `mch.found`, so the bar is accurate after a
 reload.
 
-Finding the 15th gesture opens a celebration screen: a mosaic of every image in
-the pack, the title, and a single "Back to the cam" button. It opens once, on
+Finding the 15th gesture opens a celebration screen: a mosaic of the 15 counted
+gestures (one still each, waiting cat excluded), the title, and a single
+"Back to the cam" button. It opens once, on
 the transition to complete; Escape closes it, and the camera keeps running
 behind it.
 
 The landing page also maps every picture to the gesture that triggers it: each
 gallery tile carries a `Do: …` line, and a cheat sheet after the gallery lists
-all 15 in detector order with thumbnails, names and how-tos, numbered to match
-the 1–9 keyboard shortcuts.
+all 15 in detector order with thumbnails, names and how-tos, numbered in the
+same order the detector checks them.
 
 ## Tests
 

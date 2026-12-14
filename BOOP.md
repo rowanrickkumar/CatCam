@@ -32,7 +32,7 @@ properties from one shared constant.
 mountBoop(host, {
   src,        // image URL for the cat
   alt,        // accessible name, e.g. "Pokercat"
-  onBoop,     // () => void  — called once when the nose is activated
+  onBoop,     // () => void : called once when the nose is activated
   label,      // e.g. "Boop the nose to start"
   hint,       // e.g. "Tap the nose"
   reduce,     // boolean: prefers-reduced-motion
@@ -65,7 +65,7 @@ Behaviour:
 ```
 
 2. Set `--boop-x: 49.8%; --boop-y: 45.8%;` on `.boop` from a single constant
-   pair `const NOSE = { x: 49.8, y: 45.8 }` — style values, not inline pixel
+   pair `const NOSE = { x: 49.8, y: 45.8 }`: style values, not inline pixel
    maths, so CSS owns the animation.
 3. The new hand starts at `--boop-from-x: 118%`, `--boop-from-y: 132%` (off the
    lower-right corner of the frame), rotated ~-18°, and the CSS animation moves
@@ -85,7 +85,7 @@ Behaviour:
    small shockwave, let the cat squish (`.boop-img` scale 1.04 → 1), call
    `onBoop()` after ~180 ms, and stop the hint loop. `destroy()` must be safe to
    call at any time, including twice.
-7. Reduced motion: no loop, no hand flight — the hand sits parked next to the
+7. Reduced motion: no loop, no hand flight: the hand sits parked next to the
    nose and the hint reads as static. Activation still works and still calls
    `onBoop()` immediately (no 180 ms delay).
 8. No `innerHTML` with untrusted strings (the SVG markup is a static literal,

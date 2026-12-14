@@ -5,11 +5,12 @@ import { CAMS, COMING_SOON } from "./packs/registry.js";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
-import { renderLanding } from "./landing.js?v=5";
+import { renderLanding } from "./landing.js?v=9";
 import { mountBoop } from "./boop.js?v=5";
-import { createMemeAudio } from "./audio.js?v=5";
-import { SOUNDS } from "./sounds.js?v=3";
-import { mountUnlock } from "./unlock.js?v=2";
+import { createMemeAudio } from "./audio.js?v=6";
+import { SOUNDS } from "./sounds.js?v=5";
+import { mountUnlock } from "./unlock.js?v=3";
+import { mountGame, showLoading, mountResults } from "./game.js?v=2";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -146,6 +147,7 @@ function stopIdleWatch() {
    Every gesture the visitor has actually seen is remembered, so the landing
    page can show progress and the camera can celebrate a first sighting. */
 const FOUND_KEY = "found";
+const runFound = new Set(); // gestures triggered inside the current 60s run
 const found = new Set(
   String(store.get(FOUND_KEY, "") || "")
     .split(",")
@@ -191,9 +193,9 @@ function celebrate() {
 }
 
 /* One audio engine for the page. Every visible meme gets its own synthesised
-   sound, looping for as long as it stays on screen; the waiting cat is silent.
-   Sound defaults on but only starts after a real gesture (the nose boop), which
-   is what browsers require before audio may play. */
+   sting, played once; the waiting cat is silent. Sound defaults on but only
+   starts after a real gesture (the nose boop), which is what browsers require
+   before audio may play. */
 const audio = createMemeAudio({
   sounds: SOUNDS,
   muted: store.get("sound", "1") === "0",
@@ -626,6 +628,10 @@ function showGesture(gesture) {
   a.current = gesture;
   const fresh = rememberGesture(gesture);
   if (fresh && a.ui.unlock) a.ui.unlock.setCount(foundCount(a.pack));
+  if (a.ui.game && a.ui.game.running) {
+    if (gesture !== a.pack.defaultGesture) runFound.add(gesture);
+    a.ui.game.setFound(runFound.size);
+  }
   if (fresh) {
     idleSince = performance.now();
     hideGuidePop();
@@ -668,8 +674,17 @@ function showGesture(gesture) {
     audio.stop();
   } else {
     if (gesture !== previous) {
-      // The cue lands first, then the meme's own phrase plays once and decays.
-      audio.cue(fresh ? "unlock" : "register");
+      /* Cue design: every first-time unlock plays the fanfare one step higher
+         (the "ace" ladder), and the final gesture switches to the celebration
+         sting instead. The meme's own phrase follows a beat later. */
+      if (fresh) {
+        const total = countedGestures(a.pack).length;
+        const n = foundCount(a.pack);
+        if (n >= total) audio.cue("victory");
+        else audio.cue("unlock", { rate: Math.min(1.55, 1 + Math.max(0, n - 1) * 0.04) });
+      } else {
+        audio.cue("register");
+      }
       audio.playOnce(gesture, { delay: fresh ? 0.28 : 0.16 });
     }
   }
@@ -889,7 +904,10 @@ function colorPicker() {
 
 function renderCam(pack) {
   teardownBoop();
-  if (active && active.ui && active.ui.unlock) active.ui.unlock.destroy();
+  if (active && active.ui) {
+    if (active.ui.game) active.ui.game.destroy();
+    if (active.ui.unlock) active.ui.unlock.destroy();
+  }
   root.dataset.view = "cam";
   closeMobileSidebar();
   store.set("lastCam", pack.id);
@@ -987,6 +1005,19 @@ function renderCam(pack) {
 
   view.replaceChildren(el("div", { class: "stage" }, camPane, memePane), tab, panel, guidePop);
 
+  const game = camPane ? mountGame(camPane, {
+    total: counted.length,
+    seconds: 60,
+    onStart: () => {
+      // A run scores what you do inside it, not what you found last week.
+      runFound.clear();
+      audio.unlock();
+      hideGuidePop();
+      game.setFound(0);
+    },
+    onFinish: (result) => finishRun(pack, result),
+  }) : null;
+
   const unlock = camPane ? mountUnlock(camPane, {
     total: counted.length,
     count: foundCount(pack),
@@ -1001,7 +1032,7 @@ function renderCam(pack) {
   active = {
     pack,
     detector: pack.createDetector(),
-    ui: { camPane, memePane, guideList, hud, overlay, status, unlock, guidePop },
+    ui: { camPane, memePane, guideList, hud, overlay, status, unlock, guidePop, game },
     current: null,
     candidate: pack.defaultGesture,
     streak: 0,
@@ -1060,9 +1091,72 @@ function startLoop() {
 function stopLoop() {
   engine.running = false;
   stopIdleWatch();
+  if (active && active.ui.game) active.ui.game.destroy();
   if (active && active.ui.unlock) active.ui.unlock.destroy();
   active = null;
   audio.stop();
+}
+
+// ---------------------------------------------------------------- game
+
+const LAST_RUN = "mch.lastRun";
+
+function finishRun(pack, result) {
+  audio.stop();
+  hideGuidePop();
+  // The discovery celebration would cover the results flow.
+  const celebrating = document.querySelector(".unlock-screen");
+  if (celebrating) celebrating.remove();
+  document.documentElement.classList.remove("is-celebrating");
+
+  try {
+    sessionStorage.setItem(
+      LAST_RUN,
+      JSON.stringify({
+        found: result.found,
+        total: countedGestures(pack).length,
+        remainingMs: result.remainingMs,
+        elapsedMs: result.elapsedMs,
+        reason: result.reason,
+      }),
+    );
+  } catch {
+    /* private mode: results still render from the routing below */
+  }
+
+  showLoading(document.body, { message: "Tallying your faces…", ms: 1600 }).then(() => {
+    if (location.hash === "#/results") renderResults();
+    else location.hash = "#/results";
+  });
+}
+
+function readLastRun() {
+  try {
+    const raw = sessionStorage.getItem(LAST_RUN);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed.found === "number" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function renderResults() {
+  stopLoop();
+  const run = readLastRun();
+  if (!run) {
+    location.replace("#/home");
+    return;
+  }
+  root.dataset.view = "page";
+  setActive("results", [["Cams", "#/home"], ["Results"]]);
+  view.replaceChildren();
+  mountResults(view, {
+    found: run.found,
+    total: run.total || 15,
+    remainingMs: run.remainingMs || 0,
+    elapsedMs: run.elapsedMs || 0,
+  });
 }
 
 // ---------------------------------------------------------------- router
@@ -1071,6 +1165,10 @@ function route() {
   if (!id) {
     const last = store.get("lastCam");
     location.replace(last && CAMS.some((c) => c.id === last) ? `#/${last}` : "#/home");
+    return;
+  }
+  if (id === "results") {
+    renderResults();
     return;
   }
   const pack = CAMS.find((c) => c.id === id);

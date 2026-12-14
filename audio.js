@@ -1,4 +1,4 @@
-// Synthesised meme audio engine.
+// Synthesised meme audio engine: one-shot gesture stings + UI cues.
 //
 // Every gesture gets an original recipe (see sounds.js / AUDIO2.md) that loops
 // for as long as the gesture is on screen. Nothing here touches the DOM or Web
@@ -1054,7 +1054,7 @@ export function createMemeAudio({ sounds, muted = false } = {}) {
   }
 
   /**
-   * Play a gesture's sound exactly once — no loop. This is what the app uses:
+   * Play a gesture's sound exactly once: no loop. This is what the app uses:
    * the phrase fires when the meme appears and is allowed to finish, nothing
    * is rescheduled. `delay` lets the UI cue land first.
    */

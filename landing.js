@@ -199,7 +199,7 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
   demoHead.append(
     el("p", "landing-kicker", "Watch it"),
     el("h2", "landing-h2", "A 15-second demo"),
-    el("p", "landing-section-lede", "Watch the dribble, the fist and the side-eye land in real time.")
+    el("p", "landing-section-lede", "Watch a few gestures land in real time, with the camera and the meme side by side.")
   );
 
   const demoFigure = el("figure", "landing-demo-figure");
@@ -319,7 +319,7 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
     el(
       "p",
       "landing-section-lede",
-      "Grouped by what you have to do. The number on each card is its place in the detector's order — keys 1–9 force the first nine gestures."
+      "Grouped by what you have to do. The number on each card is its place in the detector's order: keys 1–9 force the first nine gestures."
     )
   );
   tutorial.append(tutorialHead, groups, progress);

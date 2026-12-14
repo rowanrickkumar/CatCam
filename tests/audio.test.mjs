@@ -2,7 +2,7 @@
 // sounds.js, the pure validateSounds() helper in audio.js, and the controller's
 // DOM-free behaviour under Node.
 //
-// No browser, no Web Audio, no dependencies — node:test + node:assert/strict.
+// No browser, no Web Audio, no dependencies: node:test + node:assert/strict.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -20,7 +20,7 @@ const SOUND_KEYS = Object.keys(SOUNDS);
 // synth recipe, so they are excluded from the SOUNDS expectation.
 const FILE_SOUNDS = Object.keys(cat.sounds || {});
 const EXPECTED_KEYS = GESTURES.filter((key) => key !== "default" && !FILE_SOUNDS.includes(key)).sort();
-const CUE_KEYS = ["register", "unlock"];
+const CUE_KEYS = ["register", "unlock", "victory"];
 
 const WAVES = ["sine", "square", "sawtooth", "triangle"];
 const CURVES = ["exp", "linear", "hold"];
@@ -221,12 +221,12 @@ test("sounds: keys are exactly the pack's non-default gestures", () => {
   }
 });
 
-test("sounds: CUE_SOUNDS has exactly register and unlock, and no default", () => {
+test("sounds: CUE_SOUNDS has register, unlock and victory, and no default", () => {
   assert.ok(CUE_SOUNDS && typeof CUE_SOUNDS === "object", "sounds.js must export CUE_SOUNDS");
   assert.deepEqual(
     [...Object.keys(CUE_SOUNDS)].sort(),
     [...CUE_KEYS].sort(),
-    "CUE_SOUNDS must contain exactly the two UI cues",
+    "CUE_SOUNDS must contain exactly the three UI cues",
   );
   assert.ok(!Object.hasOwn(CUE_SOUNDS, "default"), "CUE_SOUNDS must not define default");
   for (const key of CUE_KEYS) {
@@ -930,7 +930,7 @@ test("peak: every recipe stays under the peak ceiling without relying on the cli
 
     // Stronger, overlap-aware estimate including unison copies and sub. If this
     // is over the ceiling, the recipe only survives because the compressor or
-    // the soft-clipper catches it — exactly what AUDIO2 forbids.
+    // the soft-clipper catches it: exactly what AUDIO2 forbids.
     assert.ok(
       stats.effectivePeak <= PEAK_CEILING + 1e-9,
       `${name}: instantaneous peak ${stats.effectivePeak.toFixed(3)} at t=${stats.at}s ` +

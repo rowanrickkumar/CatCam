@@ -2,7 +2,7 @@
 
 Every meme that appears on the camera view gets a signature sound, and the sound
 plays for as long as that meme is on screen. The default waiting cat
-(`pokercat`, gesture key `default`) is silent — it is the resting state, and
+(`pokercat`, gesture key `default`) is silent: it is the resting state, and
 silence is what makes the next sound land.
 
 There is no copyrighted audio in this repo. The sounds are **synthesised**
@@ -41,11 +41,11 @@ Voice fields, all optional unless stated:
 - `at` (required): start offset in seconds from the start of the period.
 - `dur` (required): seconds, > 0.
 - `gain`: 0..1, default 0.5.
-- `wave`: `"sine" | "square" | "sawtooth" | "triangle"` — oscillator voice.
+- `wave`: `"sine" | "square" | "sawtooth" | "triangle"`: oscillator voice.
 - `from` (required for oscillator): start frequency in Hz, 20..12000.
 - `to`: end frequency; if present the pitch glides exponentially.
 - `curve`: `"exp" | "linear" | "hold"`, default `"exp"` (envelope shape).
-- `noise: true` — noise voice instead of an oscillator (percussion, scratches,
+- `noise: true`: noise voice instead of an oscillator (percussion, scratches,
   booms, air). Uses `band` (Hz centre, default 1200), `q` (default 1), and
   ignores `from`/`to`.
 - `detune`: cents, optional.
@@ -88,7 +88,7 @@ Behaviour:
    ramp envelope, 6 ms attack, release to 0.0001) or a `BufferSource` of
    band-passed noise. Voices are disconnected on `ended`.
 3. **Switching.** `play(x)` while `x` is already playing is a no-op (do not
-   restart on every frame — `showGesture` is not called per frame, but a
+   restart on every frame: `showGesture` is not called per frame, but a
    debounce hiccup must not retrigger the loop). Switching stops the old recipe
    cleanly (short 40 ms fade) and starts the new one.
 4. **Muting** stops immediately, remembers the mute, and suppresses scheduling.

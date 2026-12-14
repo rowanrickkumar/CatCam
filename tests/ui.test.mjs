@@ -119,7 +119,9 @@ test("the camera surfaces the gesture list after 20 idle seconds", async () => {
 test("sound: silent waiting cat, blip on register, fanfare on first find", async () => {
   const app = await read("app.js");
   assert.match(app, /if \(gesture === a\.pack\.defaultGesture\) \{\s*audio\.stop\(\);/);
-  assert.match(app, /audio\.cue\(fresh \? "unlock" : "register"\)/);
+  assert.match(app, /audio\.cue\("victory"\)/);
+  assert.match(app, /audio\.cue\("unlock", \{ rate:/);
+  assert.match(app, /audio\.cue\("register"\)/);
 
   const engine = await read("audio.js");
   const data = await read("sounds.js");

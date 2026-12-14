@@ -25,7 +25,7 @@ Two additions:
 export function mountUnlock(host, {
   total,      // number of counted gestures, 15
   count,      // currently unlocked, 0..total
-  items,      // [{ key, name, src }] — every counted gesture, in guide order
+  items,      // [{ key, name, src }]: every counted gesture, in guide order
   unit,       // "gestures"
   onClose,    // optional: called by the celebration's close button
 }) -> { setCount(n), celebrate(), destroy() }
@@ -101,7 +101,7 @@ Two changes, both derived from the pack, no hardcoded gesture names:
 <p class="landing-shot-gesture"><span class="landing-shot-do">Do:</span> Huh</p>
 ```
 
-where `Huh` is `cam.guide[gesture][0]` — i.e. the gesture name for the image.
+where `Huh` is `cam.guide[gesture][0]`: i.e. the gesture name for the image.
 The tile already has `.landing-shot-tag` (video/still); keep it.
 
 2. **New cheat-sheet section after the gallery**, before the start band:

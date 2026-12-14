@@ -1,12 +1,12 @@
-# AUDIO2 — make the meme sounds sound like short-form meme SFX
+# AUDIO2: make the meme sounds sound like short-form meme SFX
 
 The current sounds are thin, clean oscillator beeps. Real reel/Shorts SFX are
 loud, saturated, transient-heavy, stereo, and sit in a short reverb. This pass
 upgrades the synth engine and rewrites the recipes to that standard.
 
 Nothing here is sampled. The references are the *style* of the sounds that
-dominate the format — vine boom, bruh, metal pipe, airhorn, record scratch,
-level-up, Discord/iPhone notification — recreated with synthesis.
+dominate the format: vine boom, bruh, metal pipe, airhorn, record scratch,
+level-up, Discord/iPhone notification: recreated with synthesis.
 
 ## Engine additions (`audio.js`, agent A)
 
@@ -90,7 +90,7 @@ Design brief, per gesture:
 | cue `register` | notification pop | two-note pop, short, dry |
 | cue `unlock` | level-up | rising arpeggio + sparkle + sub, reverb .5 |
 
-Cues live in `audio.js` today; agent B moves nothing — it writes `CUE_SOUNDS`
+Cues live in `audio.js` today; agent B moves nothing: it writes `CUE_SOUNDS`
 exported from `sounds.js` and agent A imports it (see below), so one agent owns
 each file.
 

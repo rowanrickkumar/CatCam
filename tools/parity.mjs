@@ -59,8 +59,8 @@ for (const file of expected) {
     note(`missing ${rel}`);
     continue;
   }
-  // The clone adds its own assets (the huss image + recording); those have no
-  // remote counterpart, everything else must match the original byte count.
+  // A file with no remote counterpart is a local addition; everything that
+  // exists upstream must match the original byte count.
   const remote = await remoteSize(rel).catch(() => null);
   if (remote === null) continue;
   if (local !== remote) note(`size mismatch ${rel}: local ${local}, remote ${remote}`);

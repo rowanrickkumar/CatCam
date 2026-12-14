@@ -1,4 +1,4 @@
-/* Nose boop — the landing hero's only control.
+/* Nose boop: the landing hero's only control.
    Loaded after style.css and landing.css; every rule is scoped under .boop so
    the cam view and the shell stay exactly as the lead built them.
 

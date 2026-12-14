@@ -1,4 +1,4 @@
-// Synthesised meme sound recipes — data only, no imports, no functions.
+// Synthesised meme sound recipes: data only, no imports, no functions.
 //
 // These are not clean beeps. Each recipe is a small arrangement aimed at the
 // production character of short-form video SFX: sub-heavy impacts with a fast
@@ -11,7 +11,7 @@
 // Texture fields in use: filter (per-voice biquad), drive (tanh saturation),
 // unison (detuned copies), vibrato, attack, sub (octave-below sine), reverb
 // (shared send), pan. Each gesture uses at least two of
-// filter/drive/unison/sub/reverb — percussion leans on filter+drive+sub,
+// filter/drive/unison/sub/reverb: percussion leans on filter+drive+sub,
 // musical stabs add unison and reverb.
 //
 // Discipline: periods stay on the loop grid, every voice ends inside its
@@ -22,7 +22,7 @@
 // `default` (pokercat) is intentionally absent: the waiting cat is silent.
 
 export const SOUNDS = {
-  // spinCat — chair-spin montage. A high-passed noise whoosh sweeps through the
+  // spinCat: chair-spin montage. A high-passed noise whoosh sweeps through the
   // stereo field while a detuned saw glides up underneath it; the "wheee" lands
   // on a sine with a slow vibrato and a little reverb, so the motion reads as
   // air moving past the mic rather than a beep.
@@ -57,7 +57,7 @@ export const SOUNDS = {
     ],
   },
 
-  // huhCat — vine boom. A beat of silence is the setup, then a saturated sine
+  // huhCat: vine boom. A beat of silence is the setup, then a saturated sine
   // drops 200 -> 45 Hz in 4 ms with an octave-below sub, a high-passed noise
   // tick for the transient, and a triangle body. Drive keeps it from sounding
   // like a test tone; the 0.45 reverb send is the room the boom happens in.
@@ -84,7 +84,7 @@ export const SOUNDS = {
     ],
   },
 
-  // sideEyeCat — record scratch into a deadpan "bruh". The scratch is a narrow
+  // sideEyeCat: record scratch into a deadpan "bruh". The scratch is a narrow
   // 700 Hz band of noise with a fast falling saw chirp; then two short saw
   // syllables (115->100, 104->92) sit behind a 500 Hz lowpass with drive so they
   // read as a clipped, unimpressed voice instead of a synth note.
@@ -115,7 +115,7 @@ export const SOUNDS = {
     ],
   },
 
-  // sideEyeDownCat — emotional-damage sting. A minor third sags downward on a
+  // sideEyeDownCat: emotional-damage sting. A minor third sags downward on a
   // unison saw pair with a 5.5 Hz vocal wobble; the lowpass at 900 Hz takes the
   // buzz off, and a breath of mid noise plus a quiet octave-down sine give it a
   // throat. Reverb 0.3 places it in a small room, not a cathedral.
@@ -150,7 +150,7 @@ export const SOUNDS = {
     ],
   },
 
-  // mouthOpenCat — airhorn. Three stabs of a unison-3 saw stack (18 cents of
+  // mouthOpenCat: airhorn. Three stabs of a unison-3 saw stack (18 cents of
   // spread) through a 400 Hz highpass and heavy drive; the last blast holds
   // longer and bends down a whole tone, which is what makes it read as a horn
   // rather than three beeps. A short band noise puff is the valve attack.
@@ -187,7 +187,7 @@ export const SOUNDS = {
     ],
   },
 
-  // twoFingersTogether — yippee/sparkle. A triangle glides up fast into a C7
+  // twoFingersTogether: yippee/sparkle. A triangle glides up fast into a C7
   // sparkle with two panned sines and a high noise shimmer, all sitting in the
   // big 0.5 reverb send. It is the "good thing happened" cue of the set.
   twoFingersTogether: {
@@ -220,7 +220,7 @@ export const SOUNDS = {
     ],
   },
 
-  // twoHandsOnHead — sad trombone. Three descending saw sighs, each with a
+  // twoHandsOnHead: sad trombone. Three descending saw sighs, each with a
   // tighter lowpass and a slower vibrato than the last (a crude wah), then a
   // sub-octave sine on the final note. The 0.35 send glues the three notes into
   // one performance instead of three separate honks.
@@ -257,7 +257,7 @@ export const SOUNDS = {
     ],
   },
 
-  // crashOutCat — metal pipe plus boom. A low noise bed and a driven 190->55 Hz
+  // crashOutCat: metal pipe plus boom. A low noise bed and a driven 190->55 Hz
   // sine are the rumble; at 0.65 s a hard noise transient hits three inharmonic
   // sines (1870/2610/3480 Hz) with staggered decays, which is the clang. Short
   // reverb on every layer gives it a room without turning it into a gong.
@@ -295,7 +295,7 @@ export const SOUNDS = {
     ],
   },
 
-  // danceCat — four-on-the-floor. Kicks every 0.4 s with a sub octave and a
+  // danceCat: four-on-the-floor. Kicks every 0.4 s with a sub octave and a
   // touch of drive so they knock; two high-passed square blips on the off-beats
   // answer each other left/right. Kept dry (0.12) so the loop pumps instead of
   // washing together.
@@ -338,7 +338,7 @@ export const SOUNDS = {
     ],
   },
 
-  // fist — punch. A 2 ms-attack sine drops 180 -> 55 Hz with a sub octave and
+  // fist: punch. A 2 ms-attack sine drops 180 -> 55 Hz with a sub octave and
   // drive for the chest hit, plus a high-passed noise slap and a lowpassed noise
   // body. 0.3 reverb is the small room; the punch stays short and dry enough to
   // land as an impact, not a boom.
@@ -370,7 +370,7 @@ export const SOUNDS = {
     ],
   },
 
-  // rockstar — power-chord stab. Root/fifth/octave saws with unison-2 spread
+  // rockstar: power-chord stab. Root/fifth/octave saws with unison-2 spread
   // and 0.55 drive through a 2.4 kHz lowpass, plus a pick-attack noise tick.
   // Reverb 0.22 is short and bright: a stage, not a hall.
   rockstar: {
@@ -405,7 +405,7 @@ export const SOUNDS = {
     ],
   },
 
-  // shhh — shhh plus bell. Two narrow high noise bands swell in across the first
+  // shhh: shhh plus bell. Two narrow high noise bands swell in across the first
   // second (18 ms attack so it breathes rather than clicks), then a soft G6 bell
   // with fifth and octave rings into the 0.5 reverb send.
   shhh: {
@@ -439,7 +439,7 @@ export const SOUNDS = {
     ],
   },
 
-  // oneFingerUp — doorbell. E5 then C5 (a major third down) with octave
+  // oneFingerUp: doorbell. E5 then C5 (a major third down) with octave
   // partials; a lowpassed triangle adds the body of a real chime and the second
   // tone rings longer than the first. Reverb 0.4 gives the front-porch tail.
   oneFingerUp: {
@@ -475,8 +475,8 @@ export const SOUNDS = {
     ],
   },
 
-  // handCoverFace — muffled boom plus a short "oof". The boom is a 300->80 Hz
-  // sine behind a 500 Hz lowpass with a sub octave and 10 ms attack (no click —
+  // handCoverFace: muffled boom plus a short "oof". The boom is a 300->80 Hz
+  // sine behind a 500 Hz lowpass with a sub octave and 10 ms attack (no click -
   // it is muffled); two tiny saw syllables at 0.42 and 0.62 s are the voice
   // trying to complain through a hand.
   handCoverFace: {
@@ -510,7 +510,7 @@ export const SOUNDS = {
     ],
   },
 
-  // handStretchedOut — cartoon boing plus coins. The boing is a sine 300->90 Hz
+  // handStretchedOut: cartoon boing plus coins. The boing is a sine 300->90 Hz
   // with an 11 Hz vibrato (wobble) and a lowpassed triangle an octave up; three
   // short sines at 0.7 s are the coin tinkle, panned apart with a little reverb.
   handStretchedOut: {
@@ -546,7 +546,7 @@ export const SOUNDS = {
   },
 };
 
-// One-shot UI cues. No `period` — these never loop. Both are deliberately dry
+// One-shot UI cues. No `period`: these never loop. Both are deliberately dry
 // (reverb < 0.2) and short: a notification blip when a gesture registers, and a
 // rising arpeggio when a gesture is found for the first time. They must stay
 // distinguishable by data as well as by ear: register is two quick rising
@@ -608,6 +608,25 @@ export const CUE_SOUNDS = {
         filter: { type: "highpass", freq: 6000, q: 0.9 },
         gain: 0.12, reverb: 0.12,
       },
+    ],
+  },
+  // Full-clear celebration: a longer, wider version of the unlock fanfare.
+  // G5-B5-D6-G6 arpeggio, sub under the last note, airy sparkle on top.
+  victory: {
+    gain: 0.7,
+    voices: [
+      { wave: "triangle", at: 0, dur: 0.1, from: 784, gain: 0.45, curve: "linear", attack: 0.002,
+        filter: { type: "lowpass", freq: 7000, q: 0.8 }, drive: 0.18, reverb: 0.12 },
+      { wave: "triangle", at: 0.1, dur: 0.1, from: 988, gain: 0.45, curve: "linear", attack: 0.002,
+        filter: { type: "lowpass", freq: 7000, q: 0.8 }, drive: 0.18, reverb: 0.12 },
+      { wave: "triangle", at: 0.2, dur: 0.1, from: 1175, gain: 0.45, curve: "linear", attack: 0.002,
+        filter: { type: "lowpass", freq: 7000, q: 0.8 }, drive: 0.18, reverb: 0.14 },
+      { wave: "sawtooth", at: 0.3, dur: 0.45, from: 1568, to: 1568, gain: 0.34, curve: "hold",
+        unison: { count: 2, detune: 12 }, filter: { type: "lowpass", freq: 4200, q: 1.1 },
+        drive: 0.3, reverb: 0.16, sub: true },
+      { wave: "sine", at: 0.3, dur: 0.5, from: 392, gain: 0.4, curve: "exp", reverb: 0.14 },
+      { noise: true, at: 0.28, dur: 0.5, band: 7000, q: 0.8,
+        filter: { type: "highpass", freq: 6000, q: 0.8 }, gain: 0.14, reverb: 0.16 },
     ],
   },
 };

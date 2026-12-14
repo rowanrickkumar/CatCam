@@ -24,19 +24,19 @@ renderLanding({
   posterOf,       // (filename) => poster path for .mp4, else the filename
   thumbOf,        // (camId, filename) => assetUrl(camId, posterOf(filename))
   found,          // Set<string> of gesture keys already discovered
-  onStart,        // () => void   — the Start CTA(s) call this
-  onDemo,         // () => void   — optional "try it with a test source"
+  onStart,        // () => void  : the Start CTA(s) call this
+  onDemo,         // () => void  : optional "try it with a test source"
 })
 ```
 
-Everything rendered is derived from `cam.memes` / `cam.guide` — no hardcoded
+Everything rendered is derived from `cam.memes` / `cam.guide`: no hardcoded
 gesture names, no hardcoded filenames, no absolute URLs.
 
 ## Class inventory (CSS must style exactly these)
 
 Root and sectioning:
 
-- `.landing` — page wrapper, owns the scroll
+- `.landing`: page wrapper, owns the scroll
 - `.landing-hero`, `.landing-eyebrow`, `.landing-title`, `.landing-lede`,
   `.landing-cta-row`, `.landing-cta-note`, `.landing-scroll-cue`
 - `.landing-section`, `.landing-section-head`, `.landing-kicker`,
@@ -66,7 +66,7 @@ Progress + CTA:
   `.landing-progress-text` (e.g. `4 / 16 discovered`)
 - `.landing-start`, `.landing-start-inner`, `.landing-start-title`,
   `.landing-start-copy`, `.landing-start-btn`, `.landing-start-btn-icon`
-- `.landing-foot` — small print / credit line
+- `.landing-foot`: small print / credit line
 
 Primary buttons reuse the existing `.btn` class from `style.css` as well as
 `.landing-start-btn`, so they inherit the app's look.
@@ -76,9 +76,9 @@ Primary buttons reuse the existing `.btn` class from `style.css` as well as
 1. Build sections in this order: hero → how it works (3 steps) → tutorial
    groups → gallery → start band → foot.
 2. Group gestures by meaning, not by hardcoded key lists where avoidable:
-   - "Face only" — `guide` entries whose how-to mentions no hands / head / mouth
-     without a hand; "Two hands" — mentions both hands; "One hand" — one hand;
-     "Motion" — mentions spin/pan/move.
+   - "Face only": `guide` entries whose how-to mentions no hands / head / mouth
+     without a hand; "Two hands": mentions both hands; "One hand": one hand;
+     "Motion": mentions spin/pan/move.
    Classify by keyword on `cam.guide[key][1]`, keep the pack's own key order,
    and fall back to a final group named "Everything else" if a key matches
    nothing. Every gesture must appear exactly once.
@@ -114,5 +114,5 @@ Primary buttons reuse the existing `.btn` class from `style.css` as well as
 ## Transition (lead owns this in `app.js`)
 
 `onStart` triggers `document.documentElement.dataset.boot = "wiping"`, which
-CSS may style via `.landing` (do not style `[data-boot]` yourself — the lead
+CSS may style via `.landing` (do not style `[data-boot]` yourself: the lead
 owns that). After ~420ms the router switches to `#/cat`.
