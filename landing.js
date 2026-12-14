@@ -189,6 +189,36 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
   );
   how.append(howHead, steps);
 
+  // ---------------------------------------------------------------- demo
+  // A short clip of the real thing, early enough to answer "what does this do?"
+  // before the full gesture list. If the file is absent the browser fires
+  // `error`; hiding the whole section avoids a dead player on the page.
+  const demoSection = el("section", "landing-section landing-demo");
+  demoSection.id = "demo";
+  const demoHead = el("div", "landing-section-head");
+  demoHead.append(
+    el("p", "landing-kicker", "Watch it"),
+    el("h2", "landing-h2", "A 15-second demo"),
+    el("p", "landing-section-lede", "Watch the dribble, the fist and the side-eye land in real time.")
+  );
+
+  const demoFigure = el("figure", "landing-demo-figure");
+  const demoVideo = el("video", "landing-demo-video");
+  demoVideo.setAttribute("src", "assets/tutorial.mp4");
+  demoVideo.setAttribute("poster", "assets/tutorial.poster.jpg");
+  demoVideo.setAttribute("controls", "");
+  demoVideo.setAttribute("playsinline", "");
+  demoVideo.setAttribute("preload", "metadata");
+  demoVideo.setAttribute("width", "720");
+  demoVideo.setAttribute("height", "1280");
+  demoVideo.setAttribute("aria-label", "Short demo of the gesture camera");
+  demoVideo.addEventListener("error", () => {
+    demoSection.hidden = true;
+  });
+
+  demoFigure.append(demoVideo, el("figcaption", "landing-demo-cap", "The same gestures you can try below."));
+  demoSection.append(demoHead, demoFigure);
+
   // ---------------------------------------------------------------- tutorial
   // Each gesture is bucketed exactly once; the bucket preserves pack key order,
   // so the numbering below always matches Object.keys(cam.guide) order.
@@ -406,6 +436,6 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
 
   // ---------------------------------------------------------------- assemble
   const root = el("div", "landing");
-  root.append(hero, how, tutorial, gallerySection, sheet, start, foot);
+  root.append(hero, how, demoSection, tutorial, gallerySection, sheet, start, foot);
   return root;
 }

@@ -1576,3 +1576,68 @@ svg.landing-start-btn-icon {
 
 .landing-foot a:hover,
 .landing-foot-link:hover { color: var(--ink); }
+
+/* ------------------------------------------------------------- demo clip */
+
+/* The tutorial is a phone-native 720×1280 vertical clip, so it is capped at
+   roughly one phone's width and centred like a device on the page. The block
+   rhythm comes from .landing-section; only the figure is centred, so the
+   section head keeps the page's usual left-aligned grid. No motion or
+   transition is introduced, so prefers-reduced-motion needs no additions. */
+.landing-demo {
+  min-width: 0;
+}
+
+/* landing.js hides the whole section when the clip 404s. This is normally
+   covered by style.css, but the section is display:block and the rule keeps
+   the behaviour explicit and local to the section. */
+.landing-demo[hidden] {
+  display: none;
+}
+
+.landing-demo-figure {
+  display: block;
+  width: 100%;
+  max-width: min(420px, 82vw);
+  margin: 0 auto;
+}
+
+.landing-demo-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  margin-inline: auto;
+  aspect-ratio: 9 / 16;
+  /* the clip is authored at exactly 9:16, so cover is a no-op on the source
+     and keeps the rounded card fully painted if a re-encode is a pixel off */
+  object-fit: cover;
+  object-position: center;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper-2);
+  box-shadow: var(--landing-shadow-lg);
+}
+
+/* the native controls stay exposed; the ring just follows the rounded frame */
+.landing-demo-video:focus-visible {
+  outline: 2px solid var(--landing-focus);
+  outline-offset: 3px;
+}
+
+.landing-demo-cap {
+  max-width: 46ch;
+  margin: 11px auto 0;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: pretty;
+  color: var(--muted);
+}
+
+@media (max-width: 620px) {
+  .landing-demo-figure {
+    max-width: min(360px, 88vw);
+  }
+}
