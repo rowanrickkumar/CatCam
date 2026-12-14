@@ -7,7 +7,7 @@ import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
 import { renderLanding } from "./landing.js?v=5";
 import { mountBoop } from "./boop.js?v=5";
-import { createMemeAudio } from "./audio.js?v=4";
+import { createMemeAudio } from "./audio.js?v=5";
 import { SOUNDS } from "./sounds.js?v=3";
 import { mountUnlock } from "./unlock.js?v=2";
 
@@ -667,8 +667,11 @@ function showGesture(gesture) {
   if (gesture === a.pack.defaultGesture) {
     audio.stop();
   } else {
-    if (gesture !== previous) audio.cue(fresh ? "unlock" : "register");
-    audio.play(gesture);
+    if (gesture !== previous) {
+      // The cue lands first, then the meme's own phrase plays once and decays.
+      audio.cue(fresh ? "unlock" : "register");
+      audio.playOnce(gesture, { delay: fresh ? 0.28 : 0.16 });
+    }
   }
 
   if (fresh && gesture !== a.pack.defaultGesture) {

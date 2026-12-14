@@ -57,7 +57,7 @@ test("boop.css flies the fingertip onto the nose", async () => {
 test("audio is wired to gestures and skipped for the waiting cat", async () => {
   const js = await read("app.js");
   assert.match(js, /createMemeAudio\(\{\s*sounds: SOUNDS/);
-  assert.match(js, /audio\.play\(gesture\)/);
+  assert.match(js, /audio\.playOnce\(gesture/);
   assert.match(js, /audio\.unlock\(\)/);
   assert.match(js, /audio\.stop\(\)/);
   assert.match(js, /soundBtn/);
@@ -129,4 +129,19 @@ test("sound: silent waiting cat, blip on register, fanfare on first find", async
   assert.match(engine, /function cue\(name/);
   // returning to the default must cancel already-scheduled lookahead voices
   assert.match(engine, /function stop\(\) \{[\s\S]*clearScheduled\(null, 0\);/);
+});
+
+test("each gesture sound plays once, never loops", async () => {
+  const app = await read("app.js");
+  assert.match(app, /audio\.playOnce\(gesture, \{ delay:/);
+  assert.doesNotMatch(app, /audio\.play\(gesture\)/);
+
+  const engine = await read("audio.js");
+  assert.match(engine, /function playOnce\(gesture, options\)/);
+  assert.match(engine, /playOnce,/);
+  // no scheduler inside the one-shot path
+  const body = engine.slice(engine.indexOf("function playOnce(gesture, options)"));
+  const end = body.indexOf("function stopTimer()");
+  assert.ok(end > 0, "playOnce body found");
+  assert.doesNotMatch(body.slice(0, end), /startTimer\(\)|scheduleCycle\(/);
 });

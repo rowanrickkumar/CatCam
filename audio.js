@@ -96,6 +96,15 @@ function formatSeconds(value) {
 }
 
 /** Live read of sounds.js's CUE_SOUNDS; safe when the export is absent/empty. */
+function readSounds() {
+  try {
+    const sounds = soundPack ? soundPack.SOUNDS : null;
+    return sounds && typeof sounds === "object" && !Array.isArray(sounds) ? sounds : EMPTY_SOUNDS;
+  } catch {
+    return EMPTY_SOUNDS;
+  }
+}
+
 function readCueSounds() {
   try {
     const cues = soundPack ? soundPack.CUE_SOUNDS : null;
@@ -1044,6 +1053,49 @@ export function createMemeAudio({ sounds, muted = false } = {}) {
     return true;
   }
 
+  /**
+   * Play a gesture's sound exactly once — no loop. This is what the app uses:
+   * the phrase fires when the meme appears and is allowed to finish, nothing
+   * is rescheduled. `delay` lets the UI cue land first.
+   */
+  function playOnce(gesture, options) {
+    if (destroyed || mutedNow || !ctx || documentHidden()) return false;
+    const sounds = readSounds();
+    if (!gesture || !hasOwn(sounds, gesture)) return false;
+    const recipe = sounds[gesture];
+    if (!recipe || typeof recipe !== "object" || !Array.isArray(recipe.voices)) return false;
+
+    const requested = options && typeof options === "object" ? options.delay : undefined;
+    const delay = isFiniteNumber(requested) ? clamp(requested, 0, 2) : 0;
+
+    const bus = ctx.createGain();
+    bus.gain.value = clampGain(recipe.gain, 1) * recipeTrim(recipe);
+    bus.connect(master);
+    buses.add(bus);
+
+    const at = ctx.currentTime + START_DELAY + delay;
+    for (const voice of recipe.voices) spawnVoice(voice, at, bus);
+
+    const life = recipe.voices.reduce(
+      (max, voice) => Math.max(max, (voice.at || 0) + (voice.dur || 0)),
+      0.2,
+    );
+    const handle = setTimeout(() => {
+      cleanupTimers.delete(handle);
+      for (const record of [...liveVoices]) {
+        if (record.bus === bus) removeVoice(record, true);
+      }
+      try {
+        bus.disconnect();
+      } catch {
+        // already gone
+      }
+      buses.delete(bus);
+    }, (life + delay + 0.3) * 1000);
+    cleanupTimers.add(handle);
+    return true;
+  }
+
   function stopTimer() {
     if (timer !== null) {
       clearInterval(timer);
@@ -1317,6 +1369,7 @@ export function createMemeAudio({ sounds, muted = false } = {}) {
   return {
     unlock,
     play,
+    playOnce,
     cue,
     stop,
     setMuted,
