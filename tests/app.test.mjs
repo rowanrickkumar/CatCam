@@ -189,12 +189,7 @@ test("detector: 20 empty frames all yield a meme key", () => {
   }
 });
 
-test("detector: update({}) survives a fully malformed context", {
-  skip:
-    "blocked: app bug packs/cat.js:153 (dbg.hands = ctx.hands.length) throws " +
-    'TypeError: Cannot read properties of undefined (reading "length") for update({}); ' +
-    "expected a valid gesture key, actual a thrown TypeError. App code is out of scope.",
-}, () => {
+test("detector: update({}) survives a fully malformed context", () => {
   const detector = cat.createDetector();
   const gesture = detector.update({});
   assert.equal(typeof gesture, "string");
