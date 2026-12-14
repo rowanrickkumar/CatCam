@@ -137,6 +137,15 @@
   }
 }
 
+/* phones / compact cam: the topbar collapses to a 40px floating menu button
+   in the pane's top-left corner, so inset the row past it (background still
+   runs full width) */
+@media (max-width: 860px) {
+  .unlock {
+    padding-left: 58px;
+  }
+}
+
 /* -------------------------------------------------------------- celebration */
 
 .unlock-screen {
@@ -222,9 +231,15 @@
 
 .unlock-mosaic {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 10px;
-  margin: clamp(20px, 3vw, 28px) 0 0;
+  margin: clamp(16px, 2.4vw, 24px) 0 0;
+  /* Keep the card's own action visible on short viewports: the mosaic scrolls
+     inside the card instead of pushing the button below the fold. */
+  max-height: min(46vh, 430px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
 }
 
 .unlock-tile {
@@ -365,7 +380,6 @@
 
   .unlock-tile figcaption {
     padding: 14px 6px 6px;
-    font-size: 9.5px;
   }
 
   .unlock-actions {

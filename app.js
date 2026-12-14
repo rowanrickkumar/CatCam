@@ -9,7 +9,7 @@ import { renderLanding } from "./landing.js?v=3";
 import { mountBoop } from "./boop.js?v=3";
 import { createMemeAudio } from "./audio.js?v=2";
 import { SOUNDS } from "./sounds.js?v=2";
-import { mountUnlock } from "./unlock.js?v=1";
+import { mountUnlock } from "./unlock.js?v=2";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
