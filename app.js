@@ -10,7 +10,8 @@ import { mountBoop } from "./boop.js?v=5";
 import { createMemeAudio } from "./audio.js?v=7";
 import { SOUNDS } from "./sounds.js?v=5";
 import { mountUnlock } from "./unlock.js?v=3";
-import { mountGame, showLoading, mountResults } from "./game.js?v=2";
+import { mountGame, showLoading } from "./game.js?v=2";
+import { submitScore, fetchScores, mountNamePage, mountLeaderboardPage, mountMissPage, secondsToFinish } from "./leader.js?v=1";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -1126,9 +1127,14 @@ function finishRun(pack, result) {
     /* private mode: results still render from the routing below */
   }
 
-  showLoading(document.body, { message: "Tallying your faces…", ms: 1600 }).then(() => {
-    if (location.hash === "#/results") renderResults();
-    else location.hash = "#/results";
+  const completed = result.reason === "all";
+  showLoading(document.body, {
+    message: completed ? "All 15 found! Counting your seconds…" : "Time's up! Tallying your faces…",
+    ms: 1700,
+  }).then(() => {
+    const target = completed ? "#/name" : "#/results";
+    if (location.hash === target) route();
+    else location.hash = target;
   });
 }
 
@@ -1150,15 +1156,80 @@ function renderResults() {
     location.replace("#/home");
     return;
   }
+  if (run.reason === "all") {
+    location.replace("#/name");
+    return;
+  }
   root.dataset.view = "page";
-  setActive("results", [["Cams", "#/home"], ["Results"]]);
+  setActive("results", [["Cams", "#/home"], ["Time up"]]);
   view.replaceChildren();
-  mountResults(view, {
+  const node = mountMissPage(view, {
     found: run.found,
     total: run.total || 15,
-    remainingMs: run.remainingMs || 0,
-    elapsedMs: run.elapsedMs || 0,
+    reason: run.reason,
   });
+  view.replaceChildren(node);
+}
+
+function renderName() {
+  stopLoop();
+  const run = readLastRun();
+  if (!run) {
+    location.replace("#/home");
+    return;
+  }
+  if (run.reason !== "all") {
+    location.replace("#/results");
+    return;
+  }
+  root.dataset.view = "page";
+  setActive("name", [["Cams", "#/home"], ["Name"]]);
+  const seconds = secondsToFinish(run);
+  const node = mountNamePage(view, {
+    seconds,
+    total: run.total || 15,
+    savedName: store.get("playerName", ""),
+    savedAvatar: Number(store.get("playerAvatar", "-1")),
+    onSubmit: async (name, avatar) => {
+      const { entry } = await submitScore({ name, seconds, avatar });
+      store.set("playerName", name);
+      store.set("playerAvatar", String(avatar));
+      try {
+        localStorage.setItem("mch.lastEntry", JSON.stringify(entry));
+      } catch {
+        /* highlight is best-effort */
+      }
+      location.hash = "#/leaderboard";
+    },
+  });
+  view.replaceChildren(node);
+}
+
+let leaderToken = 0;
+
+async function renderLeaderboard() {
+  stopLoop();
+  root.dataset.view = "page";
+  setActive("leaderboard", [["Cams", "#/home"], ["Leaderboard"]]);
+  const token = ++leaderToken;
+
+  let lastEntry = null;
+  try {
+    lastEntry = JSON.parse(localStorage.getItem("mch.lastEntry") || "null");
+  } catch {
+    lastEntry = null;
+  }
+
+  view.replaceChildren(el("p", { class: "leader-sub", style: "padding: 40px 24px" }, "Loading the leaderboard…"));
+  const { entries, remote } = await fetchScores();
+  if (token !== leaderToken || location.hash !== "#/leaderboard") return;
+  const node = mountLeaderboardPage(view, {
+    entries,
+    remote,
+    highlightId: lastEntry && lastEntry.id,
+    total: CAMS[0] ? Object.keys(CAMS[0].guide).filter((k) => k !== CAMS[0].defaultGesture).length : 15,
+  });
+  view.replaceChildren(node);
 }
 
 // ---------------------------------------------------------------- router
@@ -1171,6 +1242,14 @@ function route() {
   }
   if (id === "results") {
     renderResults();
+    return;
+  }
+  if (id === "name") {
+    renderName();
+    return;
+  }
+  if (id === "leaderboard") {
+    renderLeaderboard();
     return;
   }
   const pack = CAMS.find((c) => c.id === id);

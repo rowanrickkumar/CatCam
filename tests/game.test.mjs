@@ -944,8 +944,13 @@ test("integration: app.js mounts the game in the cam view and routes #/results",
   assert.match(app, /mountGame\(camPane,/);
   assert.match(app, /onFinish:[^}]*finishRun/);
   assert.match(app, /showLoading\(/);
-  assert.match(app, /mountResults\(/);
+  // all-15 finishes go to the name page; the board is its own route
+  assert.match(app, /mountNamePage\(/);
+  assert.match(app, /mountLeaderboardPage\(/);
   assert.match(app, /id === "results"[\s\S]{0,200}renderResults\(\)/);
+  assert.match(app, /id === "name"[\s\S]{0,120}renderName\(\)/);
+  assert.match(app, /id === "leaderboard"[\s\S]{0,140}renderLeaderboard\(\)/);
+  assert.match(app, /completed \? "#\/name" : "#\/results"/);
 
   // showGesture feeds finds to a live run.
   assert.match(app, /\.ui\.game\.setFound\(/);
@@ -972,5 +977,10 @@ test("integration: #/results falls back to #/home without a saved run", async (t
     /if \(!run\)[\s\S]{0,160}location\.replace\("#\/home"\)/,
     "a missing run redirects to #/home",
   );
-  assert.match(results, /mountResults\(/, "a present run renders the results page");
+  assert.match(results, /mountMissPage\(/, "a missed run renders the retry page");
+  assert.match(results, /if \(run\.reason === "all"\)[\s\S]{0,80}location\.replace\("#\/name"\)/);
+  const name = app.slice(app.indexOf("function renderName"), app.indexOf("function renderName") + 1400);
+  assert.match(name, /mountNamePage\(/);
+  assert.match(name, /submitScore\(/);
+  assert.match(name, /location\.hash = "#\/leaderboard"/);
 });

@@ -28,12 +28,24 @@ with a bigger victory cue on the fifteenth; progress is remembered in
 
 The camera view opens with a **Start the run** card. Start it and you have 60
 seconds to trigger all 15 counted gestures. The HUD shows the clock and the
-count; finding the fifteenth ends the run early with the remaining time
-recorded. When time runs out (or you press Stop) a short cat-themed loading
-screen plays, then the site moves to `#/results`, where you enter a name and see
-the local leaderboard (top 20, sorted by gestures found then time left, stored in
-`localStorage` under `mch.scores`). Scores are per run, not lifetime: every run
-starts at 0/15. "Play again" drops you back on the camera.
+count. Scores are per run, not lifetime: every run starts at 0/15.
+
+Finishing takes you through a short cat-themed loading animation, then:
+
+- **All 15 found** -> `#/name`: your time in seconds, an animated SVG/CSS
+  ginger cat with a swishing tail, blinking eyes and breathing body beside the
+  name box, and a row of eight cat-face avatars to pick from (defaults from
+  your name). Submit and you land on `#/leaderboard`.
+- **Time ran out or you pressed Stop** -> `#/results`: a retry screen showing
+  `n / 15`. Only a 15/15 finish inside 60 seconds makes the leaderboard.
+
+The **global leaderboard** (`#/leaderboard`) is ranked by **seconds to finish**
+(lower is better) and shows every entry's avatar, name, time and `15/15`.
+There is no server of our own: scores are posted to restful-api.dev's public
+object store under the tag `memecam-score` via `leader.js` (one constant `API`
+to swap for your own endpoint). If that service cannot be reached the page
+falls back to the device's own scores (`localStorage`) and says so, and every
+submit is also kept locally.
 
 The discovery counter and the 15/15 celebration still exist outside a run; the
 celebration is suppressed while a run is finishing so it cannot cover the
