@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   MAX_NAME,
   SCORE_TAG,
+  BOARD_ID,
   sanitizeName,
   formatSeconds,
   secondsToFinish,
@@ -81,22 +82,33 @@ test("local entries: save, read back with avatar, dedupe by id", () => {
   }
 });
 
-test("fetchScores maps remote objects, drops junk and sorts by seconds", async () => {
-  const remote = [
-    { id: "1", name: SCORE_TAG, data: { n: "slow", s: 40, t: 3, i: "i1", a: 1 } },
-    { id: "2", name: "something-else", data: { n: "no", s: 5 } },
-    { id: "3", name: SCORE_TAG, data: { n: "fast", s: 9.8, t: 4, i: "i2" } },
-    { id: "4", name: SCORE_TAG, data: { n: "cheat", s: 0.1 } },
-    { id: "5", name: SCORE_TAG, data: { n: "  ", s: 10 } },
-  ];
+test("fetchScores reads the shared board object, drops junk and sorts by seconds", async () => {
+  const board = {
+    id: "board",
+    name: SCORE_TAG,
+    data: {
+      entries: [
+        { id: "i1", name: "slow", seconds: 40, at: 3, avatar: 1 },
+        { id: "bad1", name: "", seconds: 5, at: 1 },
+        { id: "i2", name: "fast", seconds: 9.8, at: 4 },
+        { id: "bad2", name: "cheat", seconds: 0.1, at: 1 },
+        { id: "i3", name: "mid", seconds: 22, at: 2, avatar: 6 },
+      ],
+    },
+  };
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, json: async () => remote });
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url, method: init && init.method });
+    return { ok: true, json: async () => board };
+  };
   try {
     const { entries, remote: isRemote } = await fetchScores();
     assert.equal(isRemote, true);
-    assert.deepEqual(entries.map((e) => e.name), ["fast", "slow"]);
+    assert.deepEqual(entries.map((e) => e.name), ["fast", "mid", "slow"]);
     assert.equal(entries[0].avatar, avatarIndex(undefined, "fast"));
-    assert.equal(entries[1].avatar, 1);
+    assert.equal(entries[1].avatar, 6);
+    assert.ok(seen[0].url.includes(BOARD_ID));
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -123,7 +135,7 @@ test("fetchScores falls back to local entries when the API fails", async () => {
   }
 });
 
-test("submitScore posts the tagged object with avatar and keeps a local copy", async () => {
+test("submitScore reads the board, appends the entry sorted and PUTs it back with its avatar", async () => {
   const store = new Map();
   globalThis.localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -132,8 +144,11 @@ test("submitScore posts the tagged object with avatar and keeps a local copy", a
   const calls = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    calls.push({ url, init });
-    return { ok: true, json: async () => ({ id: "remote-1" }) };
+    calls.push({ url, method: init && init.method, body: init && init.body });
+    if (init && init.method === "GET") {
+      return { ok: true, json: async () => ({ data: { entries: [{ id: "old", name: "old", seconds: 20, at: 1, avatar: 0 }] } }) };
+    }
+    return { ok: true, json: async () => ({ id: "board" }) };
   };
   try {
     const { entry, remote } = await submitScore({ name: "  rowan ", seconds: 14.27, avatar: 5 });
@@ -141,12 +156,13 @@ test("submitScore posts the tagged object with avatar and keeps a local copy", a
     assert.equal(entry.name, "rowan");
     assert.equal(entry.seconds, 14.3);
     assert.equal(entry.avatar, 5);
-    const body = JSON.parse(calls[0].init.body);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].method, "GET");
+    assert.equal(calls[1].method, "PUT");
+    const body = JSON.parse(calls[1].body);
     assert.equal(body.name, SCORE_TAG);
-    assert.deepEqual(
-      { n: body.data.n, s: body.data.s, i: body.data.i, a: body.data.a },
-      { n: "rowan", s: 14.3, i: entry.id, a: 5 },
-    );
+    assert.deepEqual(body.data.entries.map((e) => e.name), ["rowan", "old"]);
+    assert.equal(body.data.entries[0].avatar, 5);
     assert.equal(localEntries()[0].id, entry.id);
   } finally {
     globalThis.fetch = realFetch;

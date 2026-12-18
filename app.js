@@ -11,7 +11,7 @@ import { createMemeAudio } from "./audio.js?v=7";
 import { SOUNDS } from "./sounds.js?v=5";
 import { mountUnlock } from "./unlock.js?v=3";
 import { mountGame, showLoading } from "./game.js?v=2";
-import { submitScore, fetchScores, mountNamePage, mountLeaderboardPage, mountMissPage, secondsToFinish } from "./leader.js?v=1";
+import { submitScore, fetchScores, mountNamePage, mountLeaderboardPage, mountMissPage, secondsToFinish } from "./leader.js?v=2";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");

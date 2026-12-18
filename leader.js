@@ -3,14 +3,17 @@
                                         -> (time up / stopped) retry page
 
    The leaderboard is global, ranked by SECONDS TO FINISH (lower is better).
-   There is no server of our own, so it uses restful-api.dev's public object
-   store as a tiny shared database (each score is one object tagged
-   "memecam-score"). If that service is unreachable the page falls back to
-   scores kept on this device and says so. Swap `API` for your own endpoint
-   (e.g. a Cloudflare Worker) and the rest of this file keeps working. */
+   There is no server of our own, so the whole board lives in ONE object on
+   restful-api.dev's public object store: read it with GET, append the new
+   entry and PUT it back. (Its list endpoint does not include user-created
+   objects, which is why a single shared object is used rather than one per
+   score.) If the service is unreachable the page falls back to scores kept on
+   this device and says so. To move to your own backend (e.g. a Cloudflare
+   Worker), keep `fetchScores` / `submitScore` signatures and change `boardUrl`. */
 
 export const API = "https://api.restful-api.dev/objects";
-export const SCORE_TAG = "memecam-score";
+export const BOARD_ID = "ff808181a2289a8e01a28a5b7a125ed9"; // memecam-board
+export const SCORE_TAG = "memecam-board";
 export const LOCAL_KEY = "mch.localScores";
 export const MAX_NAME = 16;
 export const TOP_N = 50;
@@ -125,32 +128,44 @@ async function request(url, init) {
   }
 }
 
-function fromRemoteObject(obj) {
-  if (!obj || obj.name !== SCORE_TAG || !obj.data || typeof obj.data !== "object") return null;
-  const { n, s, t, i, a } = obj.data;
-  if (typeof n !== "string" || typeof s !== "number") return null;
-  const name = sanitizeName(n);
-  if (!name || !isPlausibleScore(s)) return null;
+function boardUrl() {
+  return `${API}/${BOARD_ID}`;
+}
+
+/** Validate one stored entry from the shared board (or a local copy). */
+function normalizeEntry(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = sanitizeName(raw.name ?? raw.n);
+  const seconds = typeof raw.seconds === "number" ? raw.seconds : raw.s;
+  if (!name || !isPlausibleScore(seconds)) return null;
   return {
-    id: typeof i === "string" && i ? i : String(obj.id || ""),
+    id: typeof raw.id === "string" && raw.id ? raw.id : `legacy-${name}-${seconds}`,
     name,
-    seconds: Math.round(s * 10) / 10,
-    at: Number.isFinite(t) ? t : 0,
-    avatar: avatarIndex(a, name),
+    seconds: Math.round(seconds * 10) / 10,
+    at: Number.isFinite(raw.at) ? raw.at : 0,
+    avatar: avatarIndex(raw.avatar, name),
   };
 }
 
-/** GET the shared scores. Never throws: `{ entries, remote }`. */
+function readBoard(payload) {
+  const raw = payload && payload.data && Array.isArray(payload.data.entries) ? payload.data.entries : null;
+  if (!raw) throw new Error("unexpected payload");
+  return raw.map(normalizeEntry).filter(Boolean);
+}
+
+function byFastest(a, b) {
+  return a.seconds - b.seconds || a.at - b.at || a.name.localeCompare(b.name);
+}
+
+/** GET the shared board. Never throws: `{ entries, remote }`. */
 export async function fetchScores() {
   try {
-    const list = await request(API, { method: "GET" });
-    if (!Array.isArray(list)) throw new Error("unexpected payload");
-    const entries = list.map(fromRemoteObject).filter(Boolean);
-    entries.sort((a, b) => a.seconds - b.seconds || a.at - b.at);
-    const merged = dedupe([...entries, ...localEntries()]).slice(0, TOP_N);
+    const payload = await request(boardUrl(), { method: "GET" });
+    const remoteEntries = readBoard(payload).sort(byFastest);
+    const merged = dedupe([...remoteEntries, ...localEntries()]).sort(byFastest).slice(0, TOP_N);
     return { entries: merged, remote: true };
   } catch {
-    return { entries: sortEntries(dedupe(localEntries())).slice(0, TOP_N), remote: false };
+    return { entries: dedupe(localEntries()).sort(byFastest).slice(0, TOP_N), remote: false };
   }
 }
 
@@ -165,7 +180,8 @@ function dedupe(entries) {
   return out;
 }
 
-/** POST one score. Always keeps a local copy; `remote` says if the world got it. */
+/** Add one score to the shared board (read, append, write). Always keeps a
+    local copy; `remote` says whether the shared board accepted it. */
 export async function submitScore({ name, seconds, avatar }) {
   const clean = sanitizeName(name);
   if (!clean) throw new Error("Please enter a name.");
@@ -182,14 +198,16 @@ export async function submitScore({ name, seconds, avatar }) {
 
   let remote = false;
   try {
-    await request(API, {
-      method: "POST",
+    const current = readBoard(await request(boardUrl(), { method: "GET" }));
+    const next = dedupe([entry, ...current]).sort(byFastest).slice(0, TOP_N);
+    await request(boardUrl(), {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: SCORE_TAG, data: { n: entry.name, s: entry.seconds, t: entry.at, i: entry.id, a: entry.avatar } }),
+      body: JSON.stringify({ name: SCORE_TAG, data: { entries: next } }),
     });
     remote = true;
   } catch {
-    /* offline / rate-limited: local copy still stands */
+    /* offline / rate-limited: the local copy still stands */
   }
   return { entry, remote };
 }
