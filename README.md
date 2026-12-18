@@ -1,8 +1,10 @@
 # Gesture Meme Cam
 
 One gesture camera. It watches your hand and face, works out which pose you are
-holding, and puts up the meme that goes with it. Everything runs in the browser:
-the video never leaves the device and there is no backend, no account, no upload.
+holding, and puts up the meme that goes with it. Detection, art and audio all
+run in the browser: the video never leaves the device, there is no account and
+no upload. The only shared piece is the optional global leaderboard (a small
+public JSON object, see below).
 
 **Live:** https://rowanrickkumar.github.io/memecam/
 
@@ -20,8 +22,9 @@ already running: no second click, no "Allow camera" press.
 
 Gestures you have triggered are remembered, so the tutorial ticks off what you
 have found and the counter climbs out of 16. A first sighting gets a small
-confetti pop, a toast and an unlock sting that steps up a semitone each time,
-with a bigger victory cue on the fifteenth; progress is remembered in
+confetti pop, a toast and an unlock sting that steps up in pitch on each
+unlock (about 4% faster per step, capped), with a bigger victory cue on the
+fifteenth; progress is remembered in
 `localStorage` (`mch.found`).
 
 ### The 60-second run
@@ -32,20 +35,26 @@ count. Scores are per run, not lifetime: every run starts at 0/15.
 
 Finishing takes you through a short cat-themed loading animation, then:
 
-- **All 15 found** -> `#/name`: your time in seconds, an animated SVG/CSS
-  ginger cat with a swishing tail, blinking eyes and breathing body beside the
-  name box, and a row of eight cat-face avatars to pick from (defaults from
-  your name). Submit and you land on `#/leaderboard`.
+- **All 15 found** -> `#/name`: your time in seconds, an animated CSS ginger
+  cat (swishing tail, blinking eyes, ear flick, breathing body, bobbing head)
+  beside the name box, and a row of eight avatars to pick from (seven cat
+  faces and a paw print; the default is derived from your saved pick or your
+  name). Submit and you land on `#/leaderboard`.
 - **Time ran out or you pressed Stop** -> `#/results`: a retry screen showing
   `n / 15`. Only a 15/15 finish inside 60 seconds makes the leaderboard.
 
 The **global leaderboard** (`#/leaderboard`) is ranked by **seconds to finish**
-(lower is better) and shows every entry's avatar, name, time and `15/15`.
-There is no server of our own: scores are posted to restful-api.dev's public
-object store under the tag `memecam-score` via `leader.js` (one constant `API`
-to swap for your own endpoint). If that service cannot be reached the page
-falls back to the device's own scores (`localStorage`) and says so, and every
-submit is also kept locally.
+(lower is better), keeps the fastest 50, and shows each entry's avatar, name,
+time and `15/15`.
+
+There is no server of our own. The whole board lives in **one object** on
+restful-api.dev's public store (`BOARD_ID` in `leader.js`, tagged
+`memecam-board`): submitting reads the object, appends the validated entry and
+writes it back (GET then PUT). Entries are checked on read (name 1-16 chars,
+time 1-61s, avatar 0-7). If that service cannot be reached the page says so
+and falls back to the device's own scores (`mch.localScores`), and every
+submit is kept locally too. (A single object is used because the API's list
+endpoint does not return user-created objects.)
 
 The discovery counter and the 15/15 celebration still exist outside a run; the
 celebration is suppressed while a run is finishing so it cannot cover the
@@ -109,10 +118,17 @@ webcam ──► mirrored <canvas> ──► HandLandmarker + FaceLandmarker
 | `mp.js` | MediaPipe loader: GPU delegate with CPU fallback, models are local |
 | `packs/cat.js` | the detector and all of its content |
 | `testsource.js` | the `?source=test` fake camera |
+| `game.js`, `game.css` | 60-second run: start card, HUD, loading overlay |
+| `leader.js`, `player.css` | post-run pages: name entry + animated cat + avatars, global leaderboard, retry screen |
+| `landing.js`, `landing.css` | landing page, tutorial, gallery, cheat sheet |
+| `boop.js`, `boop.css` | the nose boop and its hand animation |
+| `unlock.js`, `unlock.css` | spawn unlock bar and 15/15 celebration |
+| `audio.js`, `sounds.js` | synth engine and recipes |
 
-MediaPipe's runtime and WASM come from jsDelivr, pinned to `0.10.14`; the two
-`.task` models ship in `models/`, so the only network dependencies are the CDN
-and the display font.
+Network dependencies: MediaPipe's runtime and WASM from jsDelivr (pinned to
+`0.10.14`), Google Fonts (Instrument Serif), the global leaderboard object on
+restful-api.dev, and canvas-confetti lazily imported from jsDelivr on a first
+unlock. The two `.task` models and all images/audio ship in the repo.
 
 ## Sound
 
