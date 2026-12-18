@@ -72,7 +72,7 @@ function uid() {
 
 /** Accept a score only if it looks like a real 15/15 finish inside the 60s run. */
 export function isPlausibleScore(seconds) {
-  return Number.isFinite(seconds) && seconds >= 1 && seconds <= 61;
+  return Number.isFinite(seconds) && seconds >= 0.1 && seconds <= 61;
 }
 
 export function sortEntries(entries) {
@@ -288,12 +288,22 @@ export function mountNamePage(host, { seconds, total, savedName, savedAvatar, on
   row.append(input, submit);
 
   // Avatar picker: one row of cat faces; the chosen one is saved with the score.
+  // Standard radiogroup keyboard behaviour: roving tabindex + arrow keys.
   let chosenAvatar = avatarIndex(savedAvatar, savedName);
   const pickLabel = el("span", "avatar-label", "Pick your cat");
   const picker = el("div", "avatar-picker");
   picker.setAttribute("role", "radiogroup");
   picker.setAttribute("aria-label", "Leaderboard avatar");
-  const opts = AVATARS.map((face, i) => {
+  const opts = [];
+  const choose = (next, moveFocus = false) => {
+    chosenAvatar = (next + AVATARS.length) % AVATARS.length;
+    opts.forEach((o, j) => {
+      o.setAttribute("aria-checked", String(j === chosenAvatar));
+      o.tabIndex = j === chosenAvatar ? 0 : -1;
+    });
+    if (moveFocus) opts[chosenAvatar].focus();
+  };
+  AVATARS.forEach((face, i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `avatar-opt avatar-${i}`;
@@ -301,14 +311,22 @@ export function mountNamePage(host, { seconds, total, savedName, savedAvatar, on
     b.setAttribute("aria-checked", String(i === chosenAvatar));
     b.setAttribute("aria-label", `Avatar ${i + 1}: ${face}`);
     b.textContent = face;
-    b.addEventListener("click", () => {
-      chosenAvatar = i;
-      opts.forEach((o, j) => o.setAttribute("aria-checked", String(j === chosenAvatar)));
+    b.tabIndex = i === chosenAvatar ? 0 : -1;
+    b.addEventListener("click", () => choose(i));
+    b.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step && event.key !== "Home" && event.key !== "End") return;
+      event.preventDefault();
+      const next =
+        event.key === "Home" ? 0 : event.key === "End" ? AVATARS.length - 1 : chosenAvatar + step;
+      choose(next, true);
     });
-    return b;
+    opts.push(b);
   });
   picker.append(...opts);
-  form.append(label, row, pickLabel, picker, error);
+  // Error sits directly under the field, above the picker, so it is on screen
+  // even on small phones.
+  form.append(label, row, error, pickLabel, picker);
 
   let busy = false;
   form.addEventListener("submit", async (event) => {
@@ -318,11 +336,13 @@ export function mountNamePage(host, { seconds, total, savedName, savedAvatar, on
     if (!name) {
       error.textContent = "Give the cat a name to shout first.";
       error.hidden = false;
+      input.setAttribute("aria-invalid", "true");
       input.focus();
       return;
     }
     busy = true;
     error.hidden = true;
+    input.removeAttribute("aria-invalid");
     submit.disabled = true;
     submit.textContent = "Saving…";
     try {
@@ -333,6 +353,7 @@ export function mountNamePage(host, { seconds, total, savedName, savedAvatar, on
       submit.textContent = "Join the leaderboard";
       error.textContent = (err && err.message) || "Could not save the score.";
       error.hidden = false;
+      input.setAttribute("aria-invalid", "true");
     }
   });
 

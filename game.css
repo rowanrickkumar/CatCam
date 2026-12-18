@@ -312,10 +312,10 @@
 }
 
 .game-loading-cat {
-  font-size: clamp(44px, 9vw, 64px);
+  font-size: clamp(52px, 10vw, 72px);
   line-height: 1;
   margin-bottom: clamp(14px, 2.6vw, 20px);
-  animation: game-bob 1.8s ease-in-out infinite;
+  animation: game-bob 2.2s ease-in-out infinite;
 }
 
 .game-loading-title {
@@ -816,7 +816,7 @@
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-8px);
+    transform: translateY(-5px);
   }
 }
 

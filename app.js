@@ -10,8 +10,8 @@ import { mountBoop } from "./boop.js?v=5";
 import { createMemeAudio } from "./audio.js?v=7";
 import { SOUNDS } from "./sounds.js?v=5";
 import { mountUnlock } from "./unlock.js?v=3";
-import { mountGame, showLoading } from "./game.js?v=2";
-import { submitScore, fetchScores, mountNamePage, mountLeaderboardPage, mountMissPage, secondsToFinish } from "./leader.js?v=2";
+import { mountGame, showLoading } from "./game.js?v=3";
+import { submitScore, fetchScores, mountNamePage, mountLeaderboardPage, mountMissPage, secondsToFinish } from "./leader.js?v=3";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -1093,6 +1093,9 @@ function startLoop() {
 
 function stopLoop() {
   engine.running = false;
+  // The hero boop runs a 5 s auto-start timer; leaving the landing any other
+  // way (results, name, leaderboard) must cancel it.
+  teardownBoop();
   stopIdleWatch();
   if (active && active.ui.game) active.ui.game.destroy();
   if (active && active.ui.unlock) active.ui.unlock.destroy();

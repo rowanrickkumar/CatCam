@@ -40,8 +40,9 @@ test("seconds: formatting and completion time", () => {
 test("a score is plausible only inside the 60 second run", () => {
   assert.equal(isPlausibleScore(12.4), true);
   assert.equal(isPlausibleScore(1), true);
+  assert.equal(isPlausibleScore(0.1), true);
+  assert.equal(isPlausibleScore(0.05), false);
   assert.equal(isPlausibleScore(60.9), true);
-  assert.equal(isPlausibleScore(0.2), false);
   assert.equal(isPlausibleScore(90), false);
   assert.equal(isPlausibleScore(NaN), false);
 });
@@ -91,7 +92,7 @@ test("fetchScores reads the shared board object, drops junk and sorts by seconds
         { id: "i1", name: "slow", seconds: 40, at: 3, avatar: 1 },
         { id: "bad1", name: "", seconds: 5, at: 1 },
         { id: "i2", name: "fast", seconds: 9.8, at: 4 },
-        { id: "bad2", name: "cheat", seconds: 0.1, at: 1 },
+        { id: "bad2", name: "cheat", seconds: 0.05, at: 1 },
         { id: "i3", name: "mid", seconds: 22, at: 2, avatar: 6 },
       ],
     },

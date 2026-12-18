@@ -287,7 +287,9 @@ export function showLoading(host, options) {
   overlay.setAttribute("role", "status");
   overlay.setAttribute("aria-live", "polite");
 
-  overlay.appendChild(make("div", "game-loading-cat", "🐈"));
+  const cat = make("div", "game-loading-cat", "🐈");
+  cat.setAttribute("aria-hidden", "true"); // decorative, not announced
+  overlay.appendChild(cat);
   overlay.appendChild(make("p", "game-loading-title", LOADING_TITLE));
   overlay.appendChild(make("p", "game-loading-copy", message));
 
