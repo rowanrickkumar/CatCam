@@ -110,8 +110,19 @@ const localIndex = (await readFile(LOCAL("index.html"), "utf8"))
   // the clone adds its own two stylesheets
   .replace(/\n<link rel="stylesheet" href="(landing|boop|unlock|game|player)\.css\?v=\d+" \/>/g, "")
   // and bumps the cache-busting query on the two files it edited
-  .replace(/(style|app|landing|boop|unlock)\.css\?v=\d+/g, "$1.css?v=32")
-  .replace(/app\.js\?v=\d+/, "app.js?v=32");
+  .replace(/(style|app|landing|boop|unlock|game|player)\.css\?v=\d+/g, "$1.css?v=32")
+  .replace(/app\.js\?v=\d+/, "app.js?v=32")
+  // the clone is branded CatCam: undo those brand-only edits before comparing
+  .replace("<title>CatCam</title>", "<title>Gesture Meme Cam</title>")
+  .replace(
+    '<meta property="og:title" content="CatCam" />\n<meta property="og:site_name" content="CatCam" />',
+    '<meta property="og:title" content="Gesture Meme Cam" />',
+  )
+  .replace('<span class="brand-name">CatCam</span>', '<span class="brand-name">Gesture Meme Cam</span>')
+  .replace(
+    '<meta name="description" content="CatCam is a gesture-activated meme camera: make faces or hand signs and the cat answers with a matching meme." />',
+    '<meta name="description" content="Make faces or gestures for matching memes to pop up" />',
+  );
 if (localIndex !== remoteIndex) {
   const a = remoteIndex.split("\n");
   const b = localIndex.split("\n");
