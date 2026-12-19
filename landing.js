@@ -136,8 +136,8 @@ export function renderLanding({ cam, assetUrl, posterOf, thumbOf, found, onStart
   boopHost.id = "nose";
   const copy = el("div", "landing-hero-copy");
   copy.append(
-    el("p", "landing-eyebrow", typeof pack.name === "string" && pack.name ? pack.name : "Gesture Meme Cam"),
-    el("h1", "landing-title", "Gesture Meme Cam"),
+    el("p", "landing-eyebrow", typeof pack.name === "string" && pack.name ? pack.name : "CatCam"),
+    el("h1", "landing-title", "CatCam"),
     el(
       "p",
       "landing-lede",

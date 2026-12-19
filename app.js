@@ -1,11 +1,11 @@
-// Gesture Meme Cam: routing, camera, the per-frame detection loop, the
+// CatCam: routing, camera, the per-frame detection loop, the
 // meme-switching debounce, and all the UI. Detection logic lives in
 // packs/*.js; MediaPipe loading in mp.js.
 import { CAMS, COMING_SOON } from "./packs/registry.js";
 import { getTask, applyOptions } from "./mp.js";
 import { FLOW_W, FLOW_H, toGray, flowSignal } from "./flow.js";
 import { startTestSource } from "./testsource.js";
-import { renderLanding } from "./landing.js?v=9";
+import { renderLanding } from "./landing.js?v=10";
 import { mountBoop } from "./boop.js?v=5";
 import { createMemeAudio } from "./audio.js?v=7";
 import { SOUNDS } from "./sounds.js?v=5";
@@ -266,7 +266,7 @@ function setActive(id, trail) {
   crumbs.replaceChildren(
     ...trail.map(([label, href]) => el("li", {}, href ? el("a", { href, text: label }) : label))
   );
-  document.title = trail.length > 1 ? `${trail[trail.length - 1][0]} · Gesture Meme Cam` : "Gesture Meme Cam";
+  document.title = trail.length > 1 ? `${trail[trail.length - 1][0]} · CatCam` : "CatCam";
 }
 
 function isNarrow() {

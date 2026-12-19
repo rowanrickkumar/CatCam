@@ -1,4 +1,4 @@
-# Gesture Meme Cam
+# CatCam
 
 One gesture camera. It watches your hand and face, works out which pose you are
 holding, and puts up the meme that goes with it. Detection, art and audio all
@@ -6,7 +6,7 @@ run in the browser: the video never leaves the device, there is no account and
 no upload. The only shared piece is the optional global leaderboard (a small
 public JSON object, see below).
 
-**Live:** https://rowanrickkumar.github.io/memecam/
+**Live:** https://rowanrickkumar.github.io/CatCam/
 
 ## The page
 
@@ -49,7 +49,7 @@ time and `15/15`.
 
 There is no server of our own. The whole board lives in **one object** on
 restful-api.dev's public store (`BOARD_ID` in `leader.js`, tagged
-`memecam-board`): submitting reads the object, appends the validated entry and
+`memecam-board` (tag kept from before the rename)): submitting reads the object, appends the validated entry and
 writes it back (GET then PUT). Entries are checked on read (name 1-16 chars,
 time 1-61s, avatar 0-7). If that service cannot be reached the page says so
 and falls back to the device's own scores (`mch.localScores`), and every

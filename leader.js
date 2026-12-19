@@ -13,7 +13,7 @@
 
 export const API = "https://api.restful-api.dev/objects";
 export const BOARD_ID = "ff808181a2289a8e01a28a5b7a125ed9"; // memecam-board
-export const SCORE_TAG = "memecam-board";
+export const SCORE_TAG = "memecam-board"; // tag kept (shared board predates the CatCam rename)
 export const LOCAL_KEY = "mch.localScores";
 export const MAX_NAME = 16;
 export const TOP_N = 50;

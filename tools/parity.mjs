@@ -22,7 +22,7 @@ const LOCAL = (rel) => new URL(rel, ROOT);
 const problems = [];
 const note = (m) => problems.push(m);
 
-const UA = { "user-agent": "Mozilla/5.0 (compatible; memecam-parity)" };
+const UA = { "user-agent": "Mozilla/5.0 (compatible; catcam-parity)" };
 const get = async (rel) => {
   const res = await fetch(`${BASE}/${rel}`, { headers: UA });
   if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
